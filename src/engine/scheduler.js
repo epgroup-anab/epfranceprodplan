@@ -2,13 +2,14 @@ import {
   bagsPerShift, shiftsPerWeek, weekSlots, weekStartOf, addWeeks, addDays, DAY_NAMES,
 } from './capacity.js';
 import { prioritySignature } from '../lib/priority.js';
+import { runOrderSignature } from '../lib/runOrder.js';
 
 /**
  * Fingerprint of everything the plan was built from that the planner can
- * change in the app: priorities, machine lists per SAP code, and shift
- * patterns. When it moves, the plan on screen is out of date.
+ * change in the app: priorities, machine lists per SAP code, shift patterns
+ * and the weekly run order. When it moves, the plan on screen is out of date.
  */
-export function planSignature(orders = [], machines = []) {
+export function planSignature(orders = [], machines = [], runOrder = null) {
   const compat = [...orders]
     .sort((a, b) => String(a.sap_code).localeCompare(String(b.sap_code)))
     .map((o) => `${o.sap_code}:${(o.compatible_machines || []).join('+')}:${o.primary_machine || ''}:${o.net_bags_required}`)
@@ -17,7 +18,7 @@ export function planSignature(orders = [], machines = []) {
     .map((m) => `${m.id}:${m.status}:${m.shifts_mon_thu}/${m.shifts_fri}/${m.shifts_sat ?? 0}/${m.shifts_sun ?? 0}`)
     .join(';');
   let h = 2166136261;
-  for (const c of `${prioritySignature(orders)}|${compat}|${shifts}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  for (const c of `${prioritySignature(orders)}|${compat}|${shifts}|${runOrderSignature(runOrder)}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return (h >>> 0).toString(36);
 }
 
@@ -123,13 +124,18 @@ export function validateOrders(orders, machines) {
  * Share the order book across machines for a given horizon.
  * Returns null if it does not all fit, so the caller can widen the horizon.
  */
-function allocate(ranked, machines, horizonWeeks) {
+function allocate(ranked, machines, horizonWeeks, queued = {}) {
   const perShift = {}, capShifts = {}, usedShifts = {}, blocks = {};
   for (const m of machines) {
     perShift[m.id] = bagsPerShift(m);
     capShifts[m.id] = shiftsPerWeek(m) * horizonWeeks;
     usedShifts[m.id] = 0;
     blocks[m.id] = [];
+    for (const q of queued[m.id] || []) {
+      const changeover = blocks[m.id].length ? CHANGEOVER_SHIFTS : 0;
+      usedShifts[m.id] += Math.ceil(q.bags / perShift[m.id]) + changeover;
+      blocks[m.id].push({ ...q, queued: true });
+    }
   }
 
   const overflow = [];
@@ -150,7 +156,8 @@ function allocate(ranked, machines, horizonWeeks) {
       if (!rate) continue;
 
       // A new SKU on this machine costs a changeover shift.
-      const changeover = blocks[machine.id].length > 0 ? CHANGEOVER_SHIFTS : 0;
+      const last = blocks[machine.id][blocks[machine.id].length - 1];
+      const changeover = last && last.order.sap_code !== order.sap_code ? CHANGEOVER_SHIFTS : 0;
       const freeShifts = capShifts[machine.id] - usedShifts[machine.id] - changeover;
       if (freeShifts <= 0) continue;
 
@@ -177,17 +184,110 @@ function allocate(ranked, machines, horizonWeeks) {
 /* ------------------------------------------------------------------ */
 
 /**
- * Order a machine's work to keep changeovers cheap. Roll width first, so all
+ * Order a machine's work. Jobs from the weekly run order go first, exactly as
+ * listed; more of the last listed product follows it so it carries straight on.
+ * The rest is ordered to keep changeovers cheap. Roll width first, so all
  * 990mm work runs before switching to 1030mm; then print colours; then urgency.
  * Every changeover costs the same shift, but grouping by width still means
  * fewer of them overall and a plan the shop floor recognises.
  */
 function sequence(blocks) {
-  return [...blocks].sort((a, b) =>
+  const fixed = blocks.filter((b) => b.queued);
+  const last = fixed[fixed.length - 1]?.order.sap_code;
+  const rest = blocks.filter((b) => !b.queued).sort((a, b) =>
+    ((b.order.sap_code === last) - (a.order.sap_code === last)) ||
     ((a.order.roll_width_mm ?? 0) - (b.order.roll_width_mm ?? 0)) ||
     ((a.order.print_colors ?? 1) - (b.order.print_colors ?? 1)) ||
     (a.order.priority - b.order.priority) ||
     (a.order.cover_weeks - b.order.cover_weeks));
+  return [...fixed, ...rest];
+}
+
+/* ------------------------------------------------------------------ */
+/* weekly run order                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Turn the weekly run order into fixed work at the front of each machine.
+ * A job with cartons takes exactly that many. A job without ("keep running")
+ * takes what is left of that SAP code's forecast, shared by speed between
+ * every machine that lists it. Demand the run order does not use goes back
+ * into the normal ranking. Jobs that are not on the forecast sheet are sized
+ * from the product master and still planned, because the meeting asked for them.
+ */
+function resolveRunOrder(runOrder, planable, active, skus) {
+  const queued = {};
+  const warnings = [];
+  const extra = new Map();
+  const remaining = new Map(planable.map((o) => [o.sap_code, o.net_bags_required]));
+  const lists = runOrder?.machines || {};
+  const warn = (sap, message) => warnings.push({ severity: 'warning', sap_code: sap, message });
+
+  const byId = new Map(active.map((m) => [m.id, m]));
+  const orderBy = new Map(planable.map((o) => [String(o.sap_code), o]));
+  const skuBy = new Map(skus.map((s) => [String(s.sap_code), s]));
+  const entries = [];
+
+  for (const [machineId, list] of Object.entries(lists)) {
+    if (!list?.length) continue;
+    if (!byId.has(machineId)) {
+      warn('', `${machineId} is not active, so the ${list.length} job${list.length > 1 ? 's' : ''} listed for it on the weekly priorities were not planned.`);
+      continue;
+    }
+    queued[machineId] = [];
+    for (const e of list) {
+      const sap = String(e.sap_code);
+      let order = orderBy.get(sap);
+      if (!order) {
+        if (!e.cartons) {
+          warn(sap, `${sap} is on the ${machineId} run order with no quantity and is not on the forecast sheet, so there is nothing to size it from. Add cartons on the Weekly Priorities tab.`);
+          continue;
+        }
+        const sku = skuBy.get(sap);
+        if (!sku && !extra.has(sap)) warn(sap, `${sap} is on the run order but not in the product master. Planned at 250 bags per carton on ${machineId} — add it on the Machines tab.`);
+        order = extra.get(sap) || {
+          sap_code: sap, description: sku?.description || `SAP ${sap}`,
+          bags_per_carton: sku?.bags_per_carton || 250, roll_width_mm: sku?.roll_width_mm,
+          print_colors: sku?.print_colors, compatible_machines: sku?.compatible_machines || [],
+          priority: 1, cover_weeks: 0, net_bags_required: 0, off_sheet: true,
+        };
+        extra.set(sap, order);
+      }
+      const listed = order.compatible_machines || [];
+      if (listed.length && !listed.includes(machineId)) {
+        warn(sap, `${sap} (${order.description}) is listed to run on ${machineId}, which is not one of its machines (${listed.join(', ')}). Planned there because the weekly priorities say so — check this is intended.`);
+      }
+      const entry = { machineId, order, bags: e.cartons ? e.cartons * (order.bags_per_carton || 250) : null };
+      queued[machineId].push(entry);
+      entries.push(entry);
+    }
+  }
+
+  for (const en of entries) {
+    if (en.bags == null) continue;
+    if (en.order.off_sheet) en.order.net_bags_required += en.bags;
+    else remaining.set(en.order.sap_code, Math.max(0, remaining.get(en.order.sap_code) - en.bags));
+  }
+
+  const open = new Map();
+  for (const en of entries) if (en.bags == null) (open.get(en.order.sap_code) || open.set(en.order.sap_code, []).get(en.order.sap_code)).push(en);
+  for (const [sap, list] of open) {
+    const left = remaining.get(sap) || 0;
+    const rates = list.map((en) => bagsPerShift(byId.get(en.machineId)));
+    const total = rates.reduce((a, b) => a + b, 0) || 1;
+    let given = 0;
+    list.forEach((en, i) => {
+      en.bags = i === list.length - 1 ? left - given : Math.round((left * rates[i]) / total);
+      given += en.bags;
+    });
+    remaining.set(sap, 0);
+    if (left <= 0) warn(sap, `${sap} is on the run order for ${list.map((en) => en.machineId).join(' and ')} with no quantity, but its forecast is already covered by stock or other listed runs, so nothing was planned for it there.`);
+  }
+
+  for (const id of Object.keys(queued)) {
+    queued[id] = queued[id].filter((en) => en.bags > 0).map((en) => ({ order: en.order, bags: en.bags }));
+  }
+  return { queued, remaining, extraOrders: [...extra.values()], warnings };
 }
 
 /* ------------------------------------------------------------------ */
@@ -202,13 +302,20 @@ function sequence(blocks) {
 export function generatePlan(orders, machines, options = {}) {
   const startWeek = options.weekStart || weekStartOf(new Date());
   const planable = orders.filter((o) => o.net_bags_required > 0);
-  const ranked = rankOrders(planable);
   const active = machines.filter((m) => m.status === 'active');
 
-  const signature = planSignature(orders, machines);
+  const signature = planSignature(orders, machines, options.runOrder);
 
   if (!active.length) throw new Error('No active machines — nothing can be scheduled.');
-  if (!ranked.length) {
+
+  const { queued, remaining, extraOrders, warnings: runOrderWarnings } =
+    resolveRunOrder(options.runOrder, planable, active, options.skus || []);
+  const ranked = rankOrders(planable
+    .map((o) => ({ ...o, net_bags_required: remaining.get(o.sap_code) ?? o.net_bags_required }))
+    .filter((o) => o.net_bags_required > 0));
+  const hasQueue = Object.values(queued).some((l) => l.length);
+
+  if (!ranked.length && !hasQueue) {
     return { slots: [], weeks: 0, startWeek, metrics: emptyMetrics(), unplaced: [], overflow: [],
       orderStatus: [], inputSignature: signature, editCount: 0,
       dataWarnings: [{ severity: 'error', sap_code: '',
@@ -217,10 +324,10 @@ export function generatePlan(orders, machines, options = {}) {
 
   // Widen the horizon until the whole book fits.
   let horizon = Math.max(1, options.minWeeks || 9);
-  let result = allocate(ranked, active, horizon);
+  let result = allocate(ranked, active, horizon, queued);
   while (result.unplaced.some((u) => u.reason === 'capacity') && horizon < MAX_HORIZON_WEEKS) {
     horizon += 2;
-    result = allocate(ranked, active, horizon);
+    result = allocate(ranked, active, horizon, queued);
   }
 
   // Lay the sequence onto slots.
@@ -252,7 +359,7 @@ export function generatePlan(orders, machines, options = {}) {
     for (const block of seq) {
       const o = block.order;
 
-      if (previous) {
+      if (previous && previous.sap_code !== o.sap_code) {
         const widthChange = (previous.roll_width_mm ?? 0) !== (o.roll_width_mm ?? 0);
         const colourChange = (previous.print_colors ?? 1) !== (o.print_colors ?? 1);
         for (let i = 0; i < CHANGEOVER_SHIFTS; i++) {
@@ -283,6 +390,8 @@ export function generatePlan(orders, machines, options = {}) {
           priority: o.priority, roll_width_mm: o.roll_width_mm, print_colors: o.print_colors,
           bags: Math.round(bags),
           cartons: Math.floor(bags / (o.bags_per_carton || 250)),
+          ...(block.queued ? { run_order: true } : {}),
+          ...(o.off_sheet ? { manual_sap: true } : {}),
           ...s,
         });
         scheduledBags[o.sap_code] = (scheduledBags[o.sap_code] || 0) + bags;
@@ -294,7 +403,7 @@ export function generatePlan(orders, machines, options = {}) {
 
   const weeks = slots.reduce((max, s) => Math.max(max, s.week + 1), 0);
 
-  const orderStatus = ranked.map((o) => {
+  const orderStatus = rankOrders([...planable, ...extraOrders]).map((o) => {
     const done = Math.round(scheduledBags[o.sap_code] || 0);
     const required = o.net_bags_required;
     return {
@@ -310,6 +419,7 @@ export function generatePlan(orders, machines, options = {}) {
     slots, weeks, startWeek, horizon,
     unplaced: result.unplaced, overflow: result.overflow, orderStatus,
     dataWarnings: [
+      ...runOrderWarnings,
       ...validateOrders(planable, active),
       ...(orders.some((o) => o.stock_unknown && o.stock_source !== 'quickbase') ? [{
         severity: 'warning', sap_code: '',

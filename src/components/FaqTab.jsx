@@ -158,6 +158,22 @@ export default function FaqTab({ machines, orders }) {
             </P>
           </Section>
 
+          <Section id="weekly" open={open} toggle={toggle} title="Weekly priorities: the run order from the priority meeting">
+            <P>
+              After the Tuesday priority meeting, paste the email on the Weekly Priorities tab. Under each machine heading
+              (MC-1, MC NL-2, MC SH-B…), the first SAP code is what the machine is running now and the rest follow in the
+              order written. Those jobs are placed first on that machine, for the cartons given, with no changeover before
+              the one already running.
+            </P>
+            <P>
+              A job with no cartons keeps running until that product's forecast is met. If the same product is listed on two
+              machines, as Carrefour France is on MC-1 and MC-4, the remaining forecast is shared between them by speed.
+              Whatever the run order does not cover goes back into the normal ranking by priority and cover. Jobs that are
+              not on the forecast sheet are still planned from the cartons given. A job placed on a machine that is not
+              one of its listed machines is planned anyway and flagged, with a button to add that machine.
+            </P>
+          </Section>
+
           <Section id="compat" open={open} toggle={toggle} title="Machine compatibility, and why it matters">
             <P>
               A paper bag is not machine-agnostic. Handle type, print colours and bag construction all

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Play, ChevronLeft, ChevronRight, Download, Trash2, BarChart3, AlertTriangle, Info, Pencil } from 'lucide-react';
+import { Play, ChevronLeft, ChevronRight, Download, Trash2, BarChart3, AlertTriangle, Info, Pencil, ListOrdered } from 'lucide-react';
 import { generatePlan, planSignature } from '../engine/scheduler.js';
 import { applyRangeEdit } from '../engine/planEdit.js';
 import { shiftsPerDay, DAY_NAMES, SATURDAY, formatDate, addWeeks, addDays } from '../engine/capacity.js';
@@ -27,7 +27,7 @@ function sapColours(slots) {
   return map;
 }
 
-export default function PlanningTab({ orders, machines, skus, plan, onPlan, onClear }) {
+export default function PlanningTab({ orders, machines, skus, plan, runOrder, onPlan, onClear }) {
   const [week, setWeek] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -38,7 +38,7 @@ export default function PlanningTab({ orders, machines, skus, plan, onPlan, onCl
     // Yield a frame so the button paints its busy state before we block.
     setTimeout(() => {
       try {
-        const result = generatePlan(orders, machines);
+        const result = generatePlan(orders, machines, { runOrder, skus });
         onPlan(result);
         setWeek(0);
         setOpenDay(null);
@@ -64,7 +64,7 @@ export default function PlanningTab({ orders, machines, skus, plan, onPlan, onCl
     return (sap) => by.get(String(sap)) || null;
   }, [skus]);
 
-  const stale = !!plan && plan.inputSignature !== planSignature(orders, machines);
+  const stale = !!plan && plan.inputSignature !== planSignature(orders, machines, runOrder);
 
   const applyEdit = (edit) => {
     const next = applyRangeEdit(plan, machines, orders, edit);
@@ -137,7 +137,7 @@ export default function PlanningTab({ orders, machines, skus, plan, onPlan, onCl
                 <div className="mb-4">
                   <Notice tone="warn">
                     {plan.inputSignature
-                      ? 'Priorities, machine compatibility or shift patterns have changed since this plan was generated.'
+                      ? 'Priorities, the weekly run order, machine compatibility or shift patterns have changed since this plan was generated. '
                       : 'This plan was made by an earlier version of the planner, before weekend shifts.'}
                     Press <strong>Re-plan</strong> to rebuild it, or keep this one and edit it by hand.
                   </Notice>
@@ -197,12 +197,12 @@ function summariseDay(slots) {
     const last = items[items.length - 1];
     if (last && last.key === key && s.shift === last.lastShift + 1) {
       last.bags += s.bags; last.shifts += 1; last.lastShift = s.shift;
-      last.edited ||= !!s.edited; last.width ||= !!s.width_change;
+      last.edited ||= !!s.edited; last.width ||= !!s.width_change; last.runOrder ||= !!s.run_order;
       continue;
     }
     items.push({
       key, type: s.type, sap_code: s.sap_code, description: s.description,
-      bags: s.bags, shifts: 1, edited: !!s.edited, manual: !!s.manual_sap,
+      bags: s.bags, shifts: 1, edited: !!s.edited, manual: !!s.manual_sap, runOrder: !!s.run_order,
       width: !!s.width_change, firstShift: s.shift, lastShift: s.shift,
     });
   }
@@ -282,11 +282,12 @@ function DayGrid({ machines, byMachine, weekStart, colours, customerOf, onDayCli
                           <div key={`${it.sap_code}-${i}`}
                                style={colours.get(String(it.sap_code))}
                                className="relative rounded border px-1.5 py-1 leading-tight hover:ring-2 hover:ring-blue-400"
-                               title={`${it.sap_code} — ${it.description}${customerOf(it.sap_code) ? `\n${customerOf(it.sap_code)}` : ''}\n${fmt(it.bags)} bags, ${shiftLabel(it)}${it.manual ? '\nNot on the forecast sheet — added by hand' : ''}`}>
+                               title={`${it.sap_code} — ${it.description}${customerOf(it.sap_code) ? `\n${customerOf(it.sap_code)}` : ''}\n${fmt(it.bags)} bags, ${shiftLabel(it)}${it.runOrder ? '\nFrom the weekly priorities' : ''}${it.manual ? '\nNot on the forecast sheet' : ''}`}>
                             {it.edited && <Pencil className="w-2.5 h-2.5 absolute top-0.5 right-0.5 opacity-60" />}
                             <div className="flex items-center gap-1">
                               <BrandIcon customer={customerOf(it.sap_code)} />
                               <span className="font-semibold font-mono text-[11px]">{it.sap_code}</span>
+                              {it.runOrder && <ListOrdered className="w-2.5 h-2.5 opacity-60" />}
                             </div>
                             <div className="flex justify-between gap-1 text-[10px] opacity-75 tabular-nums">
                               <span>{fmt(it.bags)}</span>
@@ -313,6 +314,7 @@ function DayGrid({ machines, byMachine, weekStart, colours, customerOf, onDayCli
         <span className="flex items-center gap-1.5 font-mono">S1–S3</span><span className="-ml-4">which shifts, when a day is split</span>
         <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border border-red-300 bg-red-50" />Breakdown</span>
         <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-200" />Machine off that day</span>
+        <span className="flex items-center gap-1.5"><ListOrdered className="w-3 h-3" />From the weekly priorities</span>
         <span className="flex items-center gap-1.5"><Pencil className="w-3 h-3" />Edited by hand</span>
         <span className="ml-auto text-slate-400">Click a day to see its shifts, or to plan a job from that day to any end date.</span>
       </div>

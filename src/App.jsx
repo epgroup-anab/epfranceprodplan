@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Upload, ClipboardList, Package, Settings, BarChart3, HardDrive, HelpCircle } from 'lucide-react';
+import { Upload, ClipboardList, Package, Settings, BarChart3, HardDrive, HelpCircle, ListOrdered } from 'lucide-react';
 import ImportTab from './components/ImportTab.jsx';
 import OrdersTab from './components/OrdersTab.jsx';
+import WeeklyPrioritiesTab from './components/WeeklyPrioritiesTab.jsx';
+import { emptyRunOrder } from './lib/runOrder.js';
 import StockTab from './components/StockTab.jsx';
 import MachinesTab from './components/MachinesTab.jsx';
 import PlanningTab from './components/PlanningTab.jsx';
@@ -18,6 +20,7 @@ import { fmt } from './components/ui.jsx';
 const TABS = [
   { id: 'import',   label: 'Import',   icon: Upload },
   { id: 'orders',   label: 'Orders',   icon: ClipboardList },
+  { id: 'priorities', label: 'Weekly Priorities', icon: ListOrdered },
   { id: 'stock',    label: 'Live Stock Data', icon: Package },
   { id: 'machines', label: 'Machines', icon: Settings },
   { id: 'planning', label: 'Planning', icon: BarChart3 },
@@ -30,6 +33,7 @@ export default function App() {
   const [materials, setMaterials] = useState([]);
   const [plan, setPlan] = useState(null);
   const [sources, setSources] = useState({});
+  const [runOrder, setRunOrder] = useState(() => load('runOrder', null) || emptyRunOrder());
   const [skuOverrides, setSkuOverrides] = useState(loadSkuOverrides);
   const [machineOverrides, setMachineOverrides] = useState(loadMachineOverrides);
 
@@ -116,9 +120,11 @@ export default function App() {
     setMachineOverrides(next); saveMachineOverrides(next);
   };
 
+  const handleRunOrder = (next) => { setRunOrder(next); save('runOrder', next); };
+
   const handleClearAll = () => {
     clearAll();
-    setOrders([]); setMaterials([]); setPlan(null); setSources({});
+    setOrders([]); setMaterials([]); setPlan(null); setSources({}); setRunOrder(emptyRunOrder());
     setTab('import');
     refreshStock();
   };
@@ -166,6 +172,10 @@ export default function App() {
           <OrdersTab orders={plannedOrders} sourceName={sources.orders} machines={machines} skus={skus}
             onPriority={handlePriority} onResetPriorities={handleResetPriorities} onSkuChange={handleSkuChange} />
         )}
+        {tab === 'priorities' && (
+          <WeeklyPrioritiesTab runOrder={runOrder} onChange={handleRunOrder} machines={machines} skus={skus}
+            orders={plannedOrders} onSkuChange={handleSkuChange} onGoPlan={() => setTab('planning')} />
+        )}
         {tab === 'stock'    && <StockTab materials={materials} sourceName={sources.materials} live={live} onRefresh={refreshStock}
             onUpload={handleMaterials} />}
         {tab === 'machines' && (
@@ -173,7 +183,7 @@ export default function App() {
             onMachineChange={handleMachineChange} onSkuChange={handleSkuChange} />
         )}
         {tab === 'planning' && (
-          <PlanningTab orders={plannedOrders} machines={machines} skus={skus} plan={plan}
+          <PlanningTab orders={plannedOrders} machines={machines} skus={skus} plan={plan} runOrder={runOrder}
             onPlan={handlePlan} onClear={handleClearPlan} />
         )}
         {tab === 'faq'      && <FaqTab machines={machines} orders={plannedOrders} />}
