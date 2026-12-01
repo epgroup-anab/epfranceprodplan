@@ -1,5 +1,6 @@
 // SKU master: machine compatibility, roll width, print colours, handle type.
 // Descriptions refreshed from the QuickBase Plant 9000 export.
+// Machine lists widened from what actually ran, per the weekly planning sheet (01-12-2026).
 
 export const SKUS = [
   {
@@ -37,7 +38,9 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-4",
-      "MC-2"
+      "MC-2",
+      "MC-3",
+      "MC-NL2"
     ],
     "monthly_requirement_cartons": 1424,
     "weekly_usage_cartons": 329
@@ -134,8 +137,8 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-3",
-      "MC-4",
       "MC-2",
+      "MC-4",
       "MC-5"
     ],
     "monthly_requirement_cartons": 200,
@@ -156,6 +159,7 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-NL2",
+      "MC-2",
       "MC-NL1"
     ],
     "monthly_requirement_cartons": 792,
@@ -176,8 +180,9 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-1",
-      "MC-NL2",
-      "MC-NL1"
+      "MC-4",
+      "MC-NL1",
+      "MC-NL2"
     ],
     "monthly_requirement_cartons": 14660,
     "weekly_usage_cartons": 3383
@@ -218,9 +223,9 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-NL2",
-      "MC-NL1",
+      "MC-1",
       "MC-5",
-      "MC-1"
+      "MC-NL1"
     ],
     "monthly_requirement_cartons": 2904,
     "weekly_usage_cartons": 670
@@ -241,6 +246,7 @@ export const SKUS = [
     "compatible_machines": [
       "MC-2",
       "MC-4",
+      "MC-NL1",
       "MC-NL2"
     ],
     "monthly_requirement_cartons": 4700,
@@ -413,8 +419,9 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-3",
+      "MC-2",
       "MC-5",
-      "MC-2"
+      "MC-NL1"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
@@ -434,8 +441,8 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-3",
-      "MC-5",
-      "MC-2"
+      "MC-2",
+      "MC-5"
     ],
     "monthly_requirement_cartons": 208,
     "weekly_usage_cartons": 48
@@ -455,8 +462,8 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-3",
-      "MC-5",
-      "MC-2"
+      "MC-2",
+      "MC-5"
     ],
     "monthly_requirement_cartons": 424,
     "weekly_usage_cartons": 98
@@ -596,8 +603,8 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-3",
-      "MC-5",
-      "MC-2"
+      "MC-2",
+      "MC-5"
     ],
     "monthly_requirement_cartons": 1320,
     "weekly_usage_cartons": 305
@@ -617,9 +624,9 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-3",
+      "MC-2",
       "MC-5",
-      "MC-NL1",
-      "MC-2"
+      "MC-NL1"
     ],
     "monthly_requirement_cartons": 2752,
     "weekly_usage_cartons": 635
@@ -639,6 +646,7 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-3",
+      "MC-2",
       "MC-5"
     ],
     "monthly_requirement_cartons": 1320,
@@ -658,7 +666,8 @@ export const SKUS = [
     "primary_machine": "MC-5",
     "primary_machine_only": false,
     "compatible_machines": [
-      "MC-5"
+      "MC-5",
+      "MC-2"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
@@ -852,8 +861,8 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-5",
-      "MC-3",
-      "MC-2"
+      "MC-2",
+      "MC-3"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
@@ -872,7 +881,9 @@ export const SKUS = [
     "primary_machine": "MC-2",
     "primary_machine_only": false,
     "compatible_machines": [
-      "MC-2"
+      "MC-2",
+      "MC-NL1",
+      "MC-NL2"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
@@ -929,7 +940,8 @@ export const SKUS = [
     "primary_machine": "MC-4",
     "primary_machine_only": false,
     "compatible_machines": [
-      "MC-4"
+      "MC-4",
+      "MC-3"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
@@ -968,7 +980,8 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-3",
-      "MC-2"
+      "MC-2",
+      "MC-5"
     ],
     "monthly_requirement_cartons": 5300,
     "weekly_usage_cartons": 1221
@@ -987,7 +1000,8 @@ export const SKUS = [
     "primary_machine": "MC-3",
     "primary_machine_only": false,
     "compatible_machines": [
-      "MC-3"
+      "MC-3",
+      "MC-2"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
@@ -1025,7 +1039,9 @@ export const SKUS = [
     "primary_machine": "MC-2",
     "primary_machine_only": false,
     "compatible_machines": [
-      "MC-2"
+      "MC-2",
+      "MC-3",
+      "MC-5"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
@@ -1044,7 +1060,9 @@ export const SKUS = [
     "primary_machine": "MC-3",
     "primary_machine_only": false,
     "compatible_machines": [
-      "MC-3"
+      "MC-3",
+      "MC-2",
+      "MC-5"
     ],
     "monthly_requirement_cartons": 2333,
     "weekly_usage_cartons": 538
@@ -1082,7 +1100,9 @@ export const SKUS = [
     "primary_machine": "MC-3",
     "primary_machine_only": false,
     "compatible_machines": [
-      "MC-3"
+      "MC-3",
+      "MC-2",
+      "MC-5"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
@@ -1195,7 +1215,12 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-NL1",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-NL1", "MC-5", "MC-NL2"],
+    "compatible_machines": [
+      "MC-NL1",
+      "MC-1",
+      "MC-5",
+      "MC-NL2"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1212,7 +1237,12 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-NL2",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-NL2", "MC-2", "MC-4"],
+    "compatible_machines": [
+      "MC-NL2",
+      "MC-2",
+      "MC-3",
+      "MC-4"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1229,7 +1259,10 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-3",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-3", "MC-2"],
+    "compatible_machines": [
+      "MC-3",
+      "MC-2"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1246,7 +1279,11 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-2",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-2", "MC-3", "MC-5"],
+    "compatible_machines": [
+      "MC-2",
+      "MC-3",
+      "MC-5"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1263,7 +1300,12 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-3",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-3", "MC-2", "MC-NL1"],
+    "compatible_machines": [
+      "MC-3",
+      "MC-2",
+      "MC-6",
+      "MC-NL1"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1280,7 +1322,11 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-3",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-3", "MC-2"],
+    "compatible_machines": [
+      "MC-3",
+      "MC-2",
+      "MC-5"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1297,7 +1343,10 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-3",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-3", "MC-2"],
+    "compatible_machines": [
+      "MC-3",
+      "MC-2"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1314,7 +1363,13 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-3",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-3", "MC-4", "MC-2"],
+    "compatible_machines": [
+      "MC-3",
+      "MC-2",
+      "MC-4",
+      "MC-5",
+      "MC-NL2"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1331,7 +1386,12 @@ export const SKUS = [
     "carton_sap_code": null,
     "primary_machine": "MC-NL1",
     "primary_machine_only": false,
-    "compatible_machines": ["MC-NL1", "MC-NL2", "MC-5", "MC-1"],
+    "compatible_machines": [
+      "MC-NL1",
+      "MC-1",
+      "MC-5",
+      "MC-NL2"
+    ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0
   },
@@ -1492,10 +1552,360 @@ export const SKUS = [
     "primary_machine_only": false,
     "compatible_machines": [
       "MC-NL2",
+      "MC-5",
       "MC-NL1"
     ],
     "monthly_requirement_cartons": 0,
     "weekly_usage_cartons": 0,
     "assumed_from": "35426 Naturalia permanent"
+  },
+  {
+    "sap_code": "37227",
+    "description": "SELFRIDGES MED KRAFT BAG FSC2",
+    "customer": "Selfridges",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "TWISTED",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-6",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-6"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37413",
+    "description": "350X150X395 GO PUFF PAPER BAG 2025",
+    "customer": "Gopuff",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 200,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-NL1",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-NL1"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37512",
+    "description": "KIABI - PETIT SAC PAPIER KRAFT BRUN FSC2",
+    "customer": "Kiabi",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "TWISTED",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-6",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-6"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37513",
+    "description": "KIABI - MOYEN SAC PAPIER KRAFT BRUN FSC2",
+    "customer": "Kiabi",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 200,
+    "print_colors": 1,
+    "handle_type": "TWISTED",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-6",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-6"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37714",
+    "description": "SAC CABAS ETE 2026 FSC2",
+    "customer": "",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-5",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-5"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37794",
+    "description": "CARREFOUR SAC 50 ANS - DESIGN 1 FSC2",
+    "customer": "Carrefour",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-4",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-4",
+      "MC-1",
+      "MC-NL1",
+      "MC-NL2"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37795",
+    "description": "CARREFOUR SAC 50 ANS - DESIGN 2 FSC2",
+    "customer": "Carrefour",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-1",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-1",
+      "MC-2",
+      "MC-4"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37796",
+    "description": "CARREFOUR SAC 50 ANS - DESIGN 3 FSC2",
+    "customer": "Carrefour",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-1",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-1",
+      "MC-NL1",
+      "MC-NL2"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37797",
+    "description": "CARREFOUR SAC 50 ANS - DESIGN 4 FSC2",
+    "customer": "Carrefour",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-1",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-1"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37858",
+    "description": "MCD DE 05565435 BAG LRG HANDLED FSC5",
+    "customer": "McDonald's",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-NL2",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-NL2",
+      "MC-2"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37872",
+    "description": "KRISPY KREME SOS BAG 2026 FSC2",
+    "customer": "Krispy Kreme",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-5",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-5"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37884",
+    "description": "MPX - SAC KRAFT GRAND MODELE 2026 FSC2",
+    "customer": "Monoprix",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "TWISTED",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-6",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-6"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37934",
+    "description": "INTERMARCHE - SAC (NEW CODE)",
+    "customer": "Intermarché",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-4",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-4"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "37980",
+    "description": "CFR BELGIUM - SAC PAPIER DE CAISSE (NEW CODE)",
+    "customer": "Carrefour",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-NL2",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-NL2",
+      "MC-NL1"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "38000",
+    "description": "LF - SAC CABAS HIVER 2026 FSC2",
+    "customer": "",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-5",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-5"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "38071",
+    "description": "SAC PAPIER CADEAU FRANPRIX FSC2",
+    "customer": "Franprix",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 250,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-1",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-1"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
+  },
+  {
+    "sap_code": "38083",
+    "description": "TESCO PAPER SEPARATION BAG SAMPLE",
+    "customer": "Tesco",
+    "roll_width_mm": null,
+    "gsm": null,
+    "bags_per_carton": 200,
+    "print_colors": 1,
+    "handle_type": "FLAT",
+    "paper_sap_code": null,
+    "carton_sap_code": null,
+    "primary_machine": "MC-NL2",
+    "primary_machine_only": false,
+    "compatible_machines": [
+      "MC-NL2"
+    ],
+    "monthly_requirement_cartons": 0,
+    "weekly_usage_cartons": 0,
+    "machines_from": "Weekly planning sheet 01-12-2026"
   }
 ];

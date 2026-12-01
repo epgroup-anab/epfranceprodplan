@@ -12,7 +12,7 @@ export const emptyRunOrder = () => ({ updatedAt: null, machines: {} });
 /** "MC-1", "MC GM-4", "MC NL-2", "MC SH-B", "Machine 3", "NL1" → machine id. */
 export function machineFromText(text) {
   const t = String(text).toUpperCase().replace(/[\u2010-\u2015]/g, '-');
-  let m = t.match(/\bSH\s*-?\s*([BC])\b/);
+  let m = t.match(/\b(?:SH|MC)\s*-?\s*([BC])\b/);
   if (m) return `MC-SH-${m[1]}`;
   m = t.match(/\b(?:NL|NEW\s*LONG)\s*-?\s*([12])\b/);
   if (m) return `MC-NL${m[1]}`;
@@ -48,6 +48,10 @@ export function parsePriorityEmail(text, machineIds = []) {
     if (header && (!known.size || known.has(header))) {
       current = header;
       machines[current] ||= [];
+    } else if (!codes.length && /^(MC|NL|SH|MACHINE)\b/i.test(lead)) {
+      // A heading we cannot place: stop filing jobs under the previous machine.
+      current = null;
+      skipped.push(line);
     }
     if (!codes.length) continue;
     if (!current) { skipped.push(line); continue; }
