@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CalendarRange, Info } from 'lucide-react';
 import { Modal, Button, Fact, Field, Notice, PriorityBadge, fmt, inputClass } from './ui.jsx';
-import { bagsPerShift, formatDate, shiftsPerDay, DAY_NAMES, MAX_SHIFTS_PER_DAY } from '../engine/capacity.js';
+import { bagsPerShift, formatDate, shiftsPerDay, addDays, DAY_NAMES, MAX_SHIFTS_PER_DAY } from '../engine/capacity.js';
+import { DOWNTIME_REASONS } from '../engine/downtime.js';
 import { locateDate, rangePositions, slotContext, slotsOnDay } from '../engine/planEdit.js';
 
 const ACTIONS = [
   { id: 'production', label: 'Run a job' },
   { id: 'changeover', label: 'Changeover' },
-  { id: 'breakdown', label: 'Breakdown' },
+  { id: 'breakdown', label: 'Breakdown / pause' },
   { id: 'clear', label: 'Clear' },
 ];
 
@@ -34,7 +35,13 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
   const [shiftExisting, setShiftExisting] = useState(true);
   const [note, setNote] = useState('');
   const [widthChange, setWidthChange] = useState(false);
+  const [reason, setReason] = useState(DOWNTIME_REASONS[0]);
+  const [openEnded, setOpenEnded] = useState(false);
+  const [workMode, setWorkMode] = useState('replan');
   const [error, setError] = useState(null);
+  const down = action === 'breakdown';
+  const planEnd = addDays(plan.startWeek, Math.max(plan.weeks, 1) * 7 - 1);
+  const rangeEnd = down && openEnded ? { toDate: planEnd > fromDate ? planEnd : fromDate, toShift: MAX_SHIFTS_PER_DAY } : { toDate, toShift };
 
   const skuBy = useMemo(() => new Map(skus.map((s) => [String(s.sap_code), s])), [skus]);
   const code = sap.trim();
@@ -45,12 +52,12 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
   const notListed = action === 'production' && code && known && !listed.includes(machine.id);
 
   const positions = useMemo(
-    () => rangePositions(plan, machine, { fromDate, fromShift, toDate, toShift }),
-    [plan, machine, fromDate, fromShift, toDate, toShift],
+    () => rangePositions(plan, machine, { fromDate, fromShift, ...rangeEnd }),
+    [plan, machine, fromDate, fromShift, rangeEnd.toDate, rangeEnd.toShift],
   );
   const perShiftBags = Math.max(0, Math.round(Number(perShift) || 0));
   const totalBags = action === 'production' ? positions.length * perShiftBags : 0;
-  const backwards = toDate < fromDate;
+  const backwards = rangeEnd.toDate < fromDate;
 
   const choices = useMemo(() => {
     const onSheet = [...orders].sort((a, b) => a.priority - b.priority || a.sap_code.localeCompare(b.sap_code));
@@ -66,9 +73,10 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
     setError(null);
     try {
       onApply({
-        machine_id: machine.id, fromDate, fromShift, toDate, toShift, action,
+        machine_id: machine.id, fromDate, fromShift, ...rangeEnd, action,
         sap_code: code, description, bags_per_shift: perShiftBags,
         note, width_change: widthChange, shift_existing: shiftExisting,
+        reason, openEnded, workMode: openEnded ? 'replan' : workMode,
       });
     } catch (e) { setError(e.message); }
   };
@@ -87,7 +95,7 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!canApply} onClick={apply}>
             <CalendarRange className="w-4 h-4" />
-            Apply to {positions.length} shift{positions.length === 1 ? '' : 's'}
+            {down && openEnded ? `Mark ${machine.id} as down` : `Apply to ${positions.length} shift${positions.length === 1 ? '' : 's'}`}
           </Button>
         </>
       }
@@ -106,7 +114,7 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
                       <span className="w-14 text-xs font-medium text-slate-400">Shift {i + 1}</span>
                       {!s && <span className="text-slate-400">Free</span>}
                       {s?.type === 'changeover' && <span className="text-slate-600">{s.description}</span>}
-                      {s?.type === 'breakdown' && <span className="font-medium text-red-700">Breakdown — {s.description}</span>}
+                      {s?.type === 'breakdown' && <span className="font-medium text-red-700">{s.downtime_id ? s.description : `Breakdown — ${s.description}`}</span>}
                       {s?.type === 'production' && (
                         <>
                           <span className="font-mono font-semibold text-slate-800">{s.sap_code}</span>
@@ -200,11 +208,29 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
             </div>
           )}
 
-          {action === 'breakdown' && (
-            <Field label="What happened" hint="Set the end date to your best guess. If the machine is down longer, add another breakdown from where this one ends.">
-              <input value={note} onChange={(e) => setNote(e.target.value)} className={inputClass}
-                     placeholder="e.g. glue unit failure, waiting for part" />
-            </Field>
+          {down && (
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Field label="Reason">
+                <select value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}>
+                  {DOWNTIME_REASONS.map((r) => <option key={r}>{r}</option>)}
+                </select>
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="Details">
+                  <input value={note} onChange={(e) => setNote(e.target.value)} className={inputClass}
+                         placeholder="e.g. glue unit failure, waiting for part" />
+                </Field>
+              </div>
+              <div className="sm:col-span-3 flex flex-wrap gap-4 text-sm text-slate-700">
+                <span className="font-medium">Back running:</span>
+                <label className="flex items-center gap-1.5">
+                  <input type="radio" checked={!openEnded} onChange={() => setOpenEnded(false)} />On a known date and shift
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input type="radio" checked={openEnded} onChange={() => setOpenEnded(true)} />Not known yet
+                </label>
+              </div>
+            </div>
           )}
 
           <div className="grid sm:grid-cols-4 gap-3">
@@ -218,18 +244,46 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
                 {[1, 2, 3].map((n) => <option key={n} value={n}>Shift {n}</option>)}
               </select>
             </Field>
-            <Field label="To">
-              <input type="date" value={toDate} min={fromDate}
-                     onChange={(e) => setToDate(e.target.value)} className={inputClass} />
-            </Field>
-            <Field label="Ending shift">
-              <select value={toShift} onChange={(e) => setToShift(Number(e.target.value))} className={inputClass}>
-                {[1, 2, 3].map((n) => <option key={n} value={n}>Shift {n}</option>)}
-              </select>
-            </Field>
+            {!(down && openEnded) && (
+              <>
+                <Field label={down ? 'Down until' : 'To'}>
+                  <input type="date" value={toDate} min={fromDate}
+                         onChange={(e) => setToDate(e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Ending shift">
+                  <select value={toShift} onChange={(e) => setToShift(Number(e.target.value))} className={inputClass}>
+                    {[1, 2, 3].map((n) => <option key={n} value={n}>Shift {n}</option>)}
+                  </select>
+                </Field>
+              </>
+            )}
           </div>
 
-          <label className="flex items-start gap-2 text-sm text-slate-700">
+          {down && (
+            <div className="space-y-1.5 text-sm text-slate-700">
+              <div className="font-medium">The work planned on {machine.id} from then:</div>
+              <label className="flex items-start gap-2">
+                <input type="radio" className="mt-1" checked={openEnded || workMode === 'replan'} onChange={() => setWorkMode('replan')} />
+                <span>Move it to other machines — re-plan every machine from this shift on
+                  <span className="block text-xs text-slate-400">Everything before stays as it is. Manual edits after this point are replaced.</span></span>
+              </label>
+              {!openEnded && (
+                <>
+                  <label className="flex items-start gap-2">
+                    <input type="radio" className="mt-1" checked={workMode === 'later'} onChange={() => setWorkMode('later')} />
+                    <span>Keep it on {machine.id}, pushed to after the breakdown
+                      <span className="block text-xs text-slate-400">Other machines are not touched.</span></span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input type="radio" className="mt-1" checked={workMode === 'drop'} onChange={() => setWorkMode('drop')} />
+                    <span>Lose it — the orders show as short below the grid</span>
+                  </label>
+                </>
+              )}
+            </div>
+          )}
+
+          {!down && <label className="flex items-start gap-2 text-sm text-slate-700">
             <input type="checkbox" className="mt-0.5" checked={shiftExisting}
                    onChange={(e) => setShiftExisting(e.target.checked)} />
             <span>
@@ -242,11 +296,13 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
                 {action !== 'clear' && action !== 'breakdown' && 'Unticked, whatever is in those shifts is overwritten and lost from the plan.'}
               </span>
             </span>
-          </label>
+          </label>}
 
           <div className="flex items-center gap-2 text-sm rounded-lg bg-slate-50 px-3 py-2 text-slate-600">
             <Info className="w-4 h-4 text-slate-400" />
-            {backwards
+            {down && openEnded
+              ? `${machine.id} is down from this shift until you set a return date (listed above the grid).`
+              : backwards
               ? 'The end date is before the start date.'
               : positions.length
                 ? <>{positions.length} working shift{positions.length === 1 ? '' : 's'} on {machine.id}

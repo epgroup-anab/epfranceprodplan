@@ -2,7 +2,7 @@
  * Everything lives in localStorage under pps_* keys. No backend, no network,
  * so the app cannot fall into an "offline mode" — it is always local.
  */
-const KEY = { orders: 'pps_orders', materials: 'pps_materials', plan: 'pps_plan', machines: 'pps_machines', runOrder: 'pps_run_order' };
+const KEY = { orders: 'pps_orders', materials: 'pps_materials', plan: 'pps_plan', machines: 'pps_machines', runOrder: 'pps_run_order', downtime: 'pps_downtime' };
 
 let memory = {};
 let ephemeral = false;

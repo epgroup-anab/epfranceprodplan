@@ -35,6 +35,7 @@ export default function App() {
   const [plan, setPlan] = useState(null);
   const [sources, setSources] = useState({});
   const [runOrder, setRunOrder] = useState(() => load('runOrder', null) || emptyRunOrder());
+  const [downtime, setDowntime] = useState(() => load('downtime', []) || []);
   const [skuOverrides, setSkuOverrides] = useState(loadSkuOverrides);
   const [machineOverrides, setMachineOverrides] = useState(loadMachineOverrides);
 
@@ -135,10 +136,11 @@ export default function App() {
   };
 
   const handleRunOrder = (next) => { setRunOrder(next); save('runOrder', next); };
+  const handleDowntime = (next) => { setDowntime(next); save('downtime', next); };
 
   const handleClearAll = () => {
     clearAll();
-    setOrders([]); setMaterials([]); setPlan(null); setSources({}); setRunOrder(emptyRunOrder());
+    setOrders([]); setMaterials([]); setPlan(null); setSources({}); setRunOrder(emptyRunOrder()); setDowntime([]);
     setTab('import');
     refreshStock();
   };
@@ -199,7 +201,7 @@ export default function App() {
         )}
         {tab === 'planning' && (
           <PlanningTab orders={plannedOrders} machines={machines} skus={skus} plan={plan} runOrder={runOrder}
-            onPlan={handlePlan} onClear={handleClearPlan} />
+            downtime={downtime} onDowntime={handleDowntime} onPlan={handlePlan} onClear={handleClearPlan} />
         )}
         {tab === 'faq'      && <FaqTab machines={machines} orders={plannedOrders} />}
       </main>

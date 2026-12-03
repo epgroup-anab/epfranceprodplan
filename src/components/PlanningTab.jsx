@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Play, ChevronLeft, ChevronRight, Download, Trash2, BarChart3, AlertTriangle, Info, Pencil, ListOrdered } from 'lucide-react';
-import { generatePlan, planSignature, replanKeeping } from '../engine/scheduler.js';
+import { generatePlan, planSignature, replanKeeping, replanFrom } from '../engine/scheduler.js';
+import { newDowntime, downtimeText } from '../engine/downtime.js';
 import { applyRangeEdit } from '../engine/planEdit.js';
 import { shiftsPerDay, DAY_NAMES, SATURDAY, formatDate, addWeeks, addDays } from '../engine/capacity.js';
 import { Card, Button, Stat, Empty, Notice, fmt, PriorityBadge } from './ui.jsx';
@@ -28,7 +29,7 @@ function sapColours(slots) {
   return map;
 }
 
-export default function PlanningTab({ orders, machines, skus, plan, runOrder, onPlan, onClear }) {
+export default function PlanningTab({ orders, machines, skus, plan, runOrder, downtime = [], onDowntime, onPlan, onClear }) {
   const [week, setWeek] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -42,8 +43,8 @@ export default function PlanningTab({ orders, machines, skus, plan, runOrder, on
     setTimeout(() => {
       try {
         const result = plan && keepWeeks > 0
-          ? replanKeeping(plan, orders, machines, keepWeeks, { runOrder, skus })
-          : generatePlan(orders, machines, { runOrder, skus });
+          ? replanKeeping(plan, orders, machines, keepWeeks, { runOrder, skus, downtime })
+          : generatePlan(orders, machines, { runOrder, skus, downtime });
         onPlan(result);
         setKeepWeeks(0);
         setWeek(0);
@@ -70,14 +71,45 @@ export default function PlanningTab({ orders, machines, skus, plan, runOrder, on
     return (sap) => by.get(String(sap)) || null;
   }, [skus]);
 
-  const stale = !!plan && plan.inputSignature !== planSignature(orders, machines, runOrder);
+  const stale = !!plan && plan.inputSignature !== planSignature(orders, machines, runOrder, downtime);
 
-  const applyEdit = (edit) => {
-    const next = applyRangeEdit(plan, machines, orders, edit);
+  const show = (next) => {
     onPlan(next);
     setOpenDay(null);
     setWeek((w) => Math.min(w, Math.max(0, next.weeks - 1)));
   };
+
+  // A breakdown or pause is saved as a record, so every later re-plan avoids
+  // that machine too. "Move to other machines" re-plans everything from the
+  // shift it went down; otherwise only this machine's grid changes.
+  const applyEdit = (edit) => {
+    if (edit.action !== 'breakdown') { show(applyRangeEdit(plan, machines, orders, edit)); return; }
+    const record = newDowntime({
+      machine_id: edit.machine_id, fromDate: edit.fromDate, fromShift: edit.fromShift,
+      toDate: edit.openEnded ? null : edit.toDate, toShift: edit.toShift, reason: edit.reason, note: edit.note,
+    });
+    const list = [...downtime, record];
+    let next;
+    if (edit.workMode === 'replan') {
+      next = replanFrom(plan, orders, machines, edit.fromDate, edit.fromShift, { runOrder, skus, downtime: list });
+    } else {
+      next = applyRangeEdit(plan, machines, orders, { ...edit, downtime: record, shift_existing: edit.workMode === 'later' });
+      if (!stale) next = { ...next, inputSignature: planSignature(orders, machines, runOrder, list) };
+    }
+    onDowntime(list);
+    show(next);
+  };
+
+  const changeDowntime = (list, fromDate, fromShift) => {
+    const start = fromDate < plan.startWeek ? plan.startWeek : fromDate;
+    const next = replanFrom(plan, orders, machines, start, fromDate < plan.startWeek ? 1 : fromShift, { runOrder, skus, downtime: list });
+    onDowntime(list);
+    show(next);
+  };
+
+  const sheetLines = orders.length;
+  const coveredByStock = orders.filter((o) => (o.total_bags_required ?? o.net_bags_required) > 0 && o.net_bags_required <= 0).length;
+  const nothingToMake = orders.filter((o) => !((o.total_bags_required ?? o.net_bags_required) > 0)).length;
 
   const exportPlan = () => {
     const rows = [['Week', 'Week Start', 'Date', 'Day', 'Shift', 'Machine', 'Type', 'SAP Code', 'Product', 'Roll Width mm', 'Bags', 'Cartons', 'Set by hand']];
@@ -165,15 +197,26 @@ export default function PlanningTab({ orders, machines, skus, plan, runOrder, on
                 <Stat label="Weeks needed" value={plan.weeks} hint={`from ${formatDate(plan.startWeek)}`} />
                 <Stat label="Bags scheduled" value={fmt(m.totalBags)} hint={`${fmt(m.totalCartons)} cartons`} />
                 <Stat label="Production shifts" value={fmt(m.productionShifts)}
-                      hint={m.breakdownShifts ? `${m.breakdownShifts} lost to breakdowns` : undefined}
+                      hint={m.breakdownShifts ? `${m.breakdownShifts} lost to breakdowns and pauses` : undefined}
                       tone={m.breakdownShifts ? 'warn' : 'default'} />
                 <Stat label="Changeovers" value={m.changeovers}
                       hint={`${m.widthChanges} roll-width, ${m.colourChanges} print`}
                       tone={m.changeovers > 40 ? 'warn' : 'good'} />
-                <Stat label="Orders complete"
+                <Stat label="Lines to make, complete"
                       value={`${plan.orderStatus.filter((o) => o.complete).length}/${plan.orderStatus.length}`}
+                      hint={`of ${sheetLines} on the sheet: ${coveredByStock} covered by stock, ${nothingToMake} with nothing to make`}
                       tone={plan.orderStatus.every((o) => o.complete) ? 'good' : 'warn'} />
               </div>
+
+              {downtime.length > 0 && (
+                <DowntimeList downtime={downtime} plan={plan}
+                  onBack={(d, date, shift) => {
+                    if (date < d.fromDate || (date === d.fromDate && shift <= d.fromShift)) throw new Error('That is before the machine went down.');
+                    const end = shift > 1 ? { toDate: date, toShift: shift - 1 } : { toDate: addDays(date, -1), toShift: 3 };
+                    changeDowntime(downtime.map((x) => (x.id === d.id ? { ...x, ...end } : x)), date, shift);
+                  }}
+                  onRemove={(d) => changeDowntime(downtime.filter((x) => x.id !== d.id), d.fromDate, d.fromShift)} />
+              )}
 
               <DayGrid machines={machines} byMachine={byMachine} weekStart={weekStart}
                        colours={colours} customerOf={customerOf}
@@ -220,7 +263,7 @@ function summariseDay(slots) {
       continue;
     }
     items.push({
-      key, type: s.type, sap_code: s.sap_code, description: s.description,
+      key, type: s.type, sap_code: s.sap_code, description: s.description, label: s.label,
       bags: s.bags, shifts: 1, edited: !!s.edited, manual: !!s.manual_sap, runOrder: !!s.run_order,
       width: !!s.width_change, firstShift: s.shift, lastShift: s.shift,
     });
@@ -283,9 +326,9 @@ function DayGrid({ machines, byMachine, weekStart, colours, customerOf, onDayCli
                         ? (
                           <div key={`brk-${i}`}
                                className="flex items-center justify-center gap-1 rounded border border-red-300 bg-red-50 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-red-700"
-                               title={`Breakdown — ${it.description}\n${shiftLabel(it)}, ${it.shifts} shift${it.shifts > 1 ? 's' : ''} lost`}>
+                               title={`${it.description}\n${shiftLabel(it)}, ${it.shifts} shift${it.shifts > 1 ? 's' : ''} lost`}>
                             {split && <span className="font-mono font-normal text-red-400 normal-case">{shiftLabel(it)}</span>}
-                            <AlertTriangle className="w-2.5 h-2.5" />Breakdown
+                            <AlertTriangle className="w-2.5 h-2.5" />{it.label || 'Breakdown'}
                           </div>
                         )
                         : it.type === 'changeover'
@@ -439,5 +482,50 @@ function PlanNotices({ plan }) {
         ))}
       </div>
     </Card>
+  );
+}
+
+/** Machines that are down or paused, with the controls to bring them back. */
+function DowntimeList({ downtime, plan, onBack, onRemove }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [back, setBack] = useState({});
+  const [error, setError] = useState(null);
+  const when = (date, shift) => `${formatDate(date)} shift ${shift}`;
+  const run = (fn) => { setError(null); try { fn(); } catch (e) { setError(e.message); } };
+
+  return (
+    <div className="mb-5 rounded-lg border border-red-200 bg-red-50/40 divide-y divide-red-100">
+      <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-red-700">Machines down or paused</div>
+      {downtime.map((d) => {
+        const b = back[d.id] || { date: d.toDate ? d.toDate : (today > d.fromDate ? today : d.fromDate), shift: 1 };
+        const set = (patch) => setBack({ ...back, [d.id]: { ...b, ...patch } });
+        const over = d.toDate && d.toDate < plan.startWeek;
+        return (
+          <div key={d.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-sm ${over ? 'opacity-60' : ''}`}>
+            <span className="font-semibold text-slate-800 w-16">{d.machine_id}</span>
+            <span className="text-slate-700">{downtimeText(d)}</span>
+            <span className="text-slate-500">
+              from {when(d.fromDate, d.fromShift)} · {d.toDate ? `until ${when(d.toDate, d.toShift)}` : <strong className="text-red-700">back: not known yet</strong>}
+            </span>
+            <span className="ml-auto flex items-center gap-1.5">
+              <span className="text-xs text-slate-500">Running again from</span>
+              <input type="date" value={b.date} min={d.fromDate} onChange={(e) => set({ date: e.target.value })}
+                     className="px-2 py-1 text-xs border border-slate-200 rounded bg-white" />
+              <select value={b.shift} onChange={(e) => set({ shift: Number(e.target.value) })}
+                      className="px-1 py-1 text-xs border border-slate-200 rounded bg-white">
+                {[1, 2, 3].map((n) => <option key={n} value={n}>S{n}</option>)}
+              </select>
+              <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => run(() => onBack(d, b.date, b.shift))}>Set</Button>
+              <Button variant="ghost" className="!px-2 !py-1 text-xs" title="Delete this record, e.g. entered by mistake"
+                      onClick={() => run(() => onRemove(d))}><Trash2 className="w-3.5 h-3.5" /></Button>
+            </span>
+          </div>
+        );
+      })}
+      {error && <div className="px-3 py-2 text-sm text-red-700">{error}</div>}
+      <div className="px-3 py-1.5 text-[11px] text-slate-500">
+        Setting a return date or deleting a record re-plans from that point, so the machine gets work again. Everything before it stays as it is.
+      </div>
+    </div>
   );
 }

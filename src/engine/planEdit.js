@@ -15,6 +15,7 @@
 import { addWeeks, addDays, daysBetween, DAY_NAMES, bagsPerShift, shiftsPerDay, weekSlots } from './capacity.js';
 import { recomputePlan } from './scheduler.js';
 import { findSku } from '../lib/master.js';
+import { downtimeLabel, downtimeText } from './downtime.js';
 
 /** Where a date sits in the plan: which week, and which day of that week. */
 export function locateDate(plan, iso) {
@@ -170,7 +171,8 @@ export function applyRangeEdit(plan, machines, orders, edit) {
         type: 'breakdown',
         machine_id: machine.id,
         sap_code: null,
-        description: edit.note?.trim() || 'Breakdown',
+        description: edit.downtime ? downtimeText(edit.downtime) : (edit.note?.trim() || 'Breakdown'),
+        ...(edit.downtime ? { label: downtimeLabel(edit.downtime), downtime_id: edit.downtime.id } : {}),
         bags: 0, cartons: 0,
         edited: true,
         ...where,

@@ -3,13 +3,14 @@ import {
 } from './capacity.js';
 import { prioritySignature } from '../lib/priority.js';
 import { runOrderSignature } from '../lib/runOrder.js';
+import { isDown, downtimeSignature, downtimeLabel, downtimeText } from './downtime.js';
 
 /**
  * Fingerprint of everything the plan was built from that the planner can
  * change in the app: priorities, machine lists per SAP code, shift patterns
  * and the weekly run order. When it moves, the plan on screen is out of date.
  */
-export function planSignature(orders = [], machines = [], runOrder = null) {
+export function planSignature(orders = [], machines = [], runOrder = null, downtime = []) {
   const compat = [...orders]
     .sort((a, b) => String(a.sap_code).localeCompare(String(b.sap_code)))
     .map((o) => `${o.sap_code}:${(o.compatible_machines || []).join('+')}:${o.primary_machine || ''}:${o.net_bags_required}`)
@@ -18,7 +19,7 @@ export function planSignature(orders = [], machines = [], runOrder = null) {
     .map((m) => `${m.id}:${m.status}:${m.shifts_mon_thu}/${m.shifts_fri}/${m.shifts_sat ?? 0}/${m.shifts_sun ?? 0}`)
     .join(';');
   let h = 2166136261;
-  for (const c of `${prioritySignature(orders)}|${compat}|${shifts}|${runOrderSignature(runOrder)}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  for (const c of `${prioritySignature(orders)}|${compat}|${shifts}|${runOrderSignature(runOrder)}|${downtimeSignature(downtime)}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return (h >>> 0).toString(36);
 }
 
@@ -127,11 +128,11 @@ export function validateOrders(orders, machines) {
  * Share the order book across machines for a given horizon.
  * Returns null if it does not all fit, so the caller can widen the horizon.
  */
-function allocate(ranked, machines, horizonWeeks, queued = {}) {
+function allocate(ranked, machines, horizonWeeks, queued = {}, capacityOf = null) {
   const perShift = {}, capShifts = {}, usedShifts = {}, blocks = {};
   for (const m of machines) {
     perShift[m.id] = bagsPerShift(m);
-    capShifts[m.id] = shiftsPerWeek(m) * horizonWeeks;
+    capShifts[m.id] = capacityOf ? capacityOf(m, horizonWeeks) : shiftsPerWeek(m) * horizonWeeks;
     usedShifts[m.id] = 0;
     blocks[m.id] = [];
     for (const q of queued[m.id] || []) {
@@ -318,9 +319,27 @@ export function generatePlan(orders, machines, options = {}) {
   const planable = orders.filter((o) => o.net_bags_required > 0);
   const active = machines.filter((m) => m.status === 'active');
 
-  const signature = planSignature(orders, machines, options.runOrder);
+  const downtime = options.downtime || [];
+  const taken = options.taken || {};
+  const signature = planSignature(orders, machines, options.runOrder, downtime);
 
   if (!active.length) throw new Error('No active machines — nothing can be scheduled.');
+
+  // Shifts a machine cannot be given: downtime, and shifts already filled by
+  // the part of an earlier plan that is being kept.
+  const slotAt = (week, p) => {
+    const weekStart = addWeeks(startWeek, week);
+    return { week, weekStart, dayIndex: p.dayIndex, shift: p.shift, day: DAY_NAMES[p.dayIndex], date: addDays(weekStart, p.dayIndex) };
+  };
+  const nb = options.notBefore;
+  const blocked = (m, s) => (nb && (s.date < nb.date || (s.date === nb.date && s.shift < nb.shift)))
+    || !!taken[m.id]?.has(`${s.date}|${s.shift}`) || !!isDown(downtime, m.id, s.date, s.shift);
+  const capacityOf = (m, weeks) => {
+    const perWeek = weekSlots(m);
+    let n = 0;
+    for (let w = 0; w < weeks; w++) for (const p of perWeek) if (!blocked(m, slotAt(w, p))) n++;
+    return n;
+  };
 
   const { queued, remaining, extraOrders, warnings: runOrderWarnings } =
     resolveRunOrder(options.runOrder, planable, active, options.skus || []);
@@ -338,10 +357,10 @@ export function generatePlan(orders, machines, options = {}) {
 
   // Widen the horizon until the whole book fits.
   let horizon = Math.max(1, options.minWeeks || 9);
-  let result = allocate(ranked, active, horizon, queued);
+  let result = allocate(ranked, active, horizon, queued, capacityOf);
   while (result.unplaced.some((u) => u.reason === 'capacity') && horizon < MAX_HORIZON_WEEKS) {
     horizon += 2;
-    result = allocate(ranked, active, horizon, queued);
+    result = allocate(ranked, active, horizon, queued, capacityOf);
   }
 
   // Lay the sequence onto slots.
@@ -360,18 +379,16 @@ export function generatePlan(orders, machines, options = {}) {
     let previous = running;
 
     const nextSlot = () => {
-      const week = Math.floor(cursor / perWeek.length);
-      const { dayIndex, shift } = perWeek[cursor % perWeek.length];
-      cursor++;
-      const weekStart = addWeeks(startWeek, week);
-      return {
-        week, weekStart, dayIndex, shift,
-        day: DAY_NAMES[dayIndex],
-        date: addDays(weekStart, dayIndex),
-      };
+      for (;;) {
+        const week = Math.floor(cursor / perWeek.length);
+        if (week >= MAX_HORIZON_WEEKS + 4) return null;
+        const s = slotAt(week, perWeek[cursor % perWeek.length]);
+        cursor++;
+        if (!blocked(machine, s)) return s;
+      }
     };
 
-    for (const block of seq) {
+    layout: for (const block of seq) {
       const o = block.order;
 
       if (previous && previous.sap_code !== o.sap_code) {
@@ -379,6 +396,7 @@ export function generatePlan(orders, machines, options = {}) {
         const colourChange = (previous.print_colors ?? 1) !== (o.print_colors ?? 1);
         for (let i = 0; i < CHANGEOVER_SHIFTS; i++) {
           const s = nextSlot();
+          if (!s) break layout;
           slots.push({
             id: `CHG_${machine.id}_${s.date}_${s.shift}`,
             type: 'changeover', machine_id: machine.id,
@@ -397,6 +415,7 @@ export function generatePlan(orders, machines, options = {}) {
       let left = block.bags;
       while (left > 0) {
         const s = nextSlot();
+        if (!s) break layout;
         const bags = Math.min(rate, left);
         slots.push({
           id: `SCH_${machine.id}_${s.date}_${s.shift}`,
@@ -417,6 +436,7 @@ export function generatePlan(orders, machines, options = {}) {
   }
 
   const weeks = slots.reduce((max, s) => Math.max(max, s.week + 1), 0);
+  slots.push(...downtimeSlots(active, downtime, weeks, slotAt, taken));
 
   const orderStatus = rankOrders([...planable, ...extraOrders]).map((o) => {
     const done = Math.round(scheduledBags[o.sap_code] || 0);
@@ -448,6 +468,29 @@ export function generatePlan(orders, machines, options = {}) {
   };
 }
 
+/** Red "down" slots for every working shift a machine is down within the plan. */
+function downtimeSlots(machines, downtime, weeks, slotAt, taken = {}) {
+  const out = [];
+  if (!downtime.length) return out;
+  for (const m of machines) {
+    if (!downtime.some((d) => d.machine_id === m.id)) continue;
+    for (let w = 0; w < weeks; w++) {
+      for (const p of weekSlots(m)) {
+        const s = slotAt(w, p);
+        if (taken[m.id]?.has(`${s.date}|${s.shift}`)) continue;
+        const d = isDown(downtime, m.id, s.date, s.shift);
+        if (!d) continue;
+        out.push({
+          id: `BRK_${m.id}_${s.date}_${s.shift}`, type: 'breakdown', machine_id: m.id,
+          sap_code: null, description: downtimeText(d), label: downtimeLabel(d),
+          downtime_id: d.id, open_ended: !d.toDate, bags: 0, cartons: 0, ...s,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Re-plan but keep the first `keepWeeks` weeks of the current plan exactly as
  * they are. Bags already scheduled in those weeks count against demand, and
@@ -455,8 +498,21 @@ export function generatePlan(orders, machines, options = {}) {
  * new run order only changes the weeks that have not started.
  */
 export function replanKeeping(oldPlan, orders, machines, keepWeeks, options = {}) {
-  const from = addWeeks(oldPlan.startWeek, keepWeeks);
-  const kept = oldPlan.slots.filter((s) => s.date < from);
+  return replanFrom(oldPlan, orders, machines, addWeeks(oldPlan.startWeek, keepWeeks), 1, options);
+}
+
+/**
+ * Keep everything before a given date and shift, re-plan everything after.
+ * Used for "keep weeks 1–N" and when a machine goes down: its lost work moves
+ * to whichever machines can take it soonest.
+ */
+export function replanFrom(oldPlan, orders, machines, fromDate, fromShift, options = {}) {
+  const fromWeek = weekStartOf(`${fromDate}T12:00:00`);
+  const offset = Math.round((new Date(`${fromWeek}T12:00:00Z`) - new Date(`${oldPlan.startWeek}T12:00:00Z`)) / (7 * 86400000));
+  const isKept = (s) => s.date < fromDate || (s.date === fromDate && s.shift < fromShift);
+  const kept = oldPlan.slots.filter((s) => isKept(s) && !(s.type === 'breakdown' && s.downtime_id));
+  const taken = {};
+  for (const s of kept) if (s.date >= fromWeek) (taken[s.machine_id] ||= new Set()).add(`${s.date}|${s.shift}`);
 
   const made = {};
   const lastOn = {};
@@ -471,14 +527,23 @@ export function replanKeeping(oldPlan, orders, machines, keepWeeks, options = {}
   }
 
   const remaining = orders.map((o) => ({ ...o, net_bags_required: Math.max(0, o.net_bags_required - (made[o.sap_code] || 0)) }));
-  const fresh = generatePlan(remaining, machines, { ...options, weekStart: from, initialProducts });
-  const slots = [...kept, ...fresh.slots.map((s) => ({ ...s, week: s.week + keepWeeks }))];
+  const fresh = generatePlan(remaining, machines, {
+    ...options, weekStart: fromWeek, initialProducts, taken, notBefore: { date: fromDate, shift: fromShift },
+  });
+  // Downtime that starts before the cut-off still blocks the kept part of the grid.
+  const keptDown = downtimeSlots(machines.filter((m) => m.status === 'active'), options.downtime || [], Math.max(offset + 1, 0),
+    (w, p) => {
+      const weekStart = addWeeks(oldPlan.startWeek, w);
+      return { week: w, weekStart, dayIndex: p.dayIndex, shift: p.shift, day: DAY_NAMES[p.dayIndex], date: addDays(weekStart, p.dayIndex) };
+    }).filter((s) => isKept(s) && !kept.some((k) => k.machine_id === s.machine_id && k.date === s.date && k.shift === s.shift));
+  const slots = [...kept, ...keptDown, ...fresh.slots.filter((s) => !isKept(s)).map((s) => ({ ...s, week: s.week + offset }))];
 
   return {
     ...recomputePlan({ ...fresh, slots, startWeek: oldPlan.startWeek, editCount: oldPlan.editCount || 0 }, machines, orders),
-    keptWeeks: keepWeeks,
+    keptWeeks: fromShift === 1 && fromDate === fromWeek ? offset : 0,
+    keptUntil: { date: fromDate, shift: fromShift },
     dataWarnings: (fresh.dataWarnings || []).filter((w) => !(kept.length && /^Nothing was scheduled/.test(w.message))),
-    inputSignature: planSignature(orders, machines, options.runOrder),
+    inputSignature: planSignature(orders, machines, options.runOrder, options.downtime || []),
   };
 }
 
