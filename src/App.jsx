@@ -105,7 +105,7 @@ export default function App() {
       if (String(o.sap_code) !== String(sapCode)) return o;
       const original = o.priority_original ?? o.priority;
       const level = normalisePriority(priority);
-      return level === original
+      return level === original && o.priority_from_sheet
         ? { ...o, priority: original, priority_original: original, priority_source: 'sheet' }
         : { ...o, priority: level, priority_original: original, priority_source: 'manual' };
     });

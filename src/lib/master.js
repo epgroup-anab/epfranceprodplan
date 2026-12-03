@@ -119,7 +119,7 @@ export function applyStockToOrders(orders, materials, basis = 'sheet') {
   // McDonald's and a few others are held in packs (PAC), which the forecast counts the same way as cartons.
   const countable = (m) => m && /^(KAR|CAR|CTN|PAC)$/i.test(m.unit || 'KAR');
 
-  return orders.map((o) => {
+  const lines = orders.map((o) => {
     const m = bySap.get(String(o.sap_code));
     const bpc = o.bags_per_carton || 250;
     const live = countable(m)
@@ -154,6 +154,45 @@ export function applyStockToOrders(orders, materials, basis = 'sheet') {
     }
     next.cover_weeks = next.weekly_bags > 0 ? Math.round((next.stock_bags / next.weekly_bags) * 10) / 10 : 99;
     next.net_bags_required = Math.max(0, next.total_bags_required - next.stock_bags);
+    next.physical_stock_cartons = countable(m) ? m.stock : null;
     return next;
+  });
+  return autoPrioritise(lines);
+}
+
+/**
+ * When the sheet has no priority column, set each line's priority from the
+ * live data rather than leaving everything at 3. A priority typed on the sheet
+ * or set by hand on the Orders tab always wins.
+ *
+ *   1  customers already waiting: open orders exceed the stock in the warehouse
+ *      by at least a week of demand
+ *   2  open orders exceed stock by less than that, or under 1 week of cover
+ *   3  1–3 weeks of cover
+ *   4  3–6 weeks of cover
+ *   5  6+ weeks of cover, or nothing to make
+ * Big jobs (the largest quarter of what is left to make) move up one level,
+ * because they take longest to run and must start sooner.
+ */
+export function autoPrioritise(lines) {
+  const sizes = lines.map((o) => o.net_bags_required).filter((b) => b > 0).sort((a, b) => a - b);
+  const bigFrom = sizes.length >= 4 ? sizes[Math.floor(sizes.length * 0.75)] : Infinity;
+  return lines.map((o) => {
+    if (o.priority_from_sheet || o.priority_source === 'manual') return o;
+    const short = o.physical_stock_cartons != null ? (o.open_orders_cartons || 0) - o.physical_stock_cartons : 0;
+    const weeklyCartons = (o.weekly_bags || 0) / (o.bags_per_carton || 250);
+    const n = (v) => Math.round(v).toLocaleString('en-GB');
+    let level, why;
+    if (o.net_bags_required <= 0) { level = 5; why = 'nothing to make — covered by stock or no demand'; }
+    else if (short > 0) {
+      level = short >= weeklyCartons ? 1 : 2;
+      why = `${n(o.open_orders_cartons)} ctn on open orders vs ${n(o.physical_stock_cartons)} ctn in stock — ${n(short)} ctn short`;
+    }
+    else if (o.cover_weeks < 1) { level = 2; why = `${o.cover_weeks} weeks of cover`; }
+    else if (o.cover_weeks < 3) { level = 3; why = `${o.cover_weeks} weeks of cover`; }
+    else if (o.cover_weeks < 6) { level = 4; why = `${o.cover_weeks} weeks of cover`; }
+    else { level = 5; why = `${o.cover_weeks} weeks of cover`; }
+    if (level > 1 && o.net_bags_required >= bigFrom && o.net_bags_required > 0) { level -= 1; why += ', and one of the biggest jobs'; }
+    return { ...o, priority: level, priority_source: 'auto', priority_reason: why };
   });
 }

@@ -63,7 +63,7 @@ export default function OrdersTab({ orders, sourceName, machines, skus, basis, o
       right={
         <div className="flex items-center gap-2">
           {overridden.length > 0 && (
-            <Button variant="ghost" onClick={onResetPriorities} title="Put every priority back to the value on the uploaded sheet">
+            <Button variant="ghost" onClick={onResetPriorities} title="Put every priority back to the sheet's value, or the automatic one when the sheet has none">
               <RotateCcw className="w-4 h-4" />Reset {overridden.length}
             </Button>
           )}
@@ -93,7 +93,7 @@ export default function OrdersTab({ orders, sourceName, machines, skus, basis, o
           </div>
           <span className="text-[11px] text-slate-400 max-w-2xl">
             Tool estimate per month = average of the sheet&rsquo;s Monthly Forecast and what actually shipped over the last 3 months (live from QuickBase),
-            never below the open orders already confirmed in SAP. MTO lines keep the sheet&rsquo;s months. Re-plan after switching.
+            never below the open customer orders in QuickBase. MTO lines keep the sheet&rsquo;s months. Re-plan after switching.
           </span>
         </div>
       )}
@@ -101,8 +101,10 @@ export default function OrdersTab({ orders, sourceName, machines, skus, basis, o
       {openOver.length > 0 && (
         <div className="px-5 pt-3">
           <Notice tone="warn">
-            Confirmed open orders in SAP are larger than the sheet&rsquo;s whole horizon for {openOver.length} line{openOver.length > 1 ? 's' : ''}:{' '}
-            {openOver.map((o) => `${o.sap_code} (${fmt(o.open_orders_cartons)} ctn on order vs ${fmt(o.sheet_monthly_cartons * o.month_count)} on the sheet)`).join(', ')}.
+            Open customer orders not yet shipped (QuickBase: open sales orders plus open deliveries) are more than the whole
+            forecast for {openOver.length} line{openOver.length > 1 ? 's' : ''}:{' '}
+            {openOver.map((o) => `${o.sap_code} (${fmt(o.open_orders_cartons)} ctn on order vs ${fmt(o.sheet_monthly_cartons * o.month_count)} ctn forecast)`).join(', ')}.
+            Either the forecast is too low, or those orders are already covered by stock.
             {basis === 'sheet' ? ' Switch to Tool estimate to plan at least the open orders, or update the sheet.' : ' The tool estimate plans at least the open orders.'}
           </Notice>
         </div>
@@ -254,9 +256,12 @@ function PriorityCell({ order, onChange }) {
       </div>
       {manual && (
         <span className="text-[10px] font-medium text-blue-600"
-              title={`The sheet said ${order.priority_original}. Changed by hand.`}>
+              title={order.priority_from_sheet ? `The sheet said ${order.priority_original}. Changed by hand.` : 'Set by hand. Reset to go back to the automatic priority.'}>
           edited
         </span>
+      )}
+      {order.priority_source === 'auto' && (
+        <span className="text-[10px] text-slate-400 cursor-help" title={`Set automatically: ${order.priority_reason}`}>auto</span>
       )}
     </div>
   );

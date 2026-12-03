@@ -135,6 +135,7 @@ export function parseOrderGrid(grid, skus = mergeSkus()) {
       sap_code: sap,
       description: String(row[cName] ?? master?.description ?? '').trim() || `SAP ${sap}`,
       priority: normalisePriority(row[cPriority]),
+      priority_from_sheet: cPriority !== -1 && String(row[cPriority] ?? '').trim() !== '',
       roll_width_mm: toNumber(row[cWidth]) || master?.roll_width_mm || null,
       bags_per_carton: bagsPerCarton,
       print_colors: master?.print_colors ?? 1,

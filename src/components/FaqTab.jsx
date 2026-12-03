@@ -190,6 +190,12 @@ export default function FaqTab({ machines, orders }) {
                 it; if not, choose &quot;Not known yet&quot;. The work it had is moved to the other machines from that shift on,
                 and everything before stays as it is. The machine is listed above the grid until you set the date it runs
                 again, which re-plans from that point so it gets work back. Every later re-plan keeps avoiding it.</>,
+              <><B>Automatic priorities.</B> When the sheet has no priority column, each line is prioritised from
+                live QuickBase data: 1 when open customer orders exceed the stock in the warehouse by a week of demand or
+                more, 2 when they exceed it by less or there is under a week of cover, 3 for 1–3 weeks of cover, 4 for 3–6,
+                5 for more than 6 or nothing to make. The biggest quarter of jobs move up one level, because they take
+                longest to run. Hover &quot;auto&quot; on the Orders tab to see why. A priority set by hand always wins; Reset
+                brings back the automatic one.</>,
               <><B>Lines to make, complete (e.g. 40/40).</B> Counts only the lines that need production. Lines fully
                 covered by stock, and lines with nothing to make (make-to-order, N/A), are on the sheet but not in that
                 count — the figure underneath says how many of each.</>,
