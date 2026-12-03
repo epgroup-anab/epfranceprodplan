@@ -174,6 +174,24 @@ export default function FaqTab({ machines, orders }) {
             </P>
           </Section>
 
+          <Section id="newsheet" open={open} toggle={toggle} title="Loading a new forecast sheet, and comparing with the factory's plan">
+            <List items={[
+              <><B>What changed.</B> When a new sheet replaces the last one, the Orders tab lists new lines, dropped
+                lines, and lines whose monthly figure moved by at least 25% and 100 cartons. Export it to send to the
+                commercial team.</>,
+              <><B>Re-plan from scratch, or keep the weeks already running.</B> Next to Re-plan, choose &quot;Keep weeks
+                1–2&quot; (up to four) to leave those weeks exactly as they are. Bags already scheduled in them count against
+                the new demand, and each machine carries on from the product it ends on.</>,
+              <><B>Demand from the sheet, or the tool&apos;s estimate.</B> On the Orders tab, the estimate averages the
+                monthly forecast with what actually shipped over the last three months (QuickBase), and never goes below
+                the open orders. Make-to-order lines keep the sheet&apos;s figure.</>,
+              <><B>Compare with the factory&apos;s plan.</B> At the bottom of the Planning tab, upload the weekly planning
+                workbook. Every machine-week where the two plans run different products is listed, and anything the
+                factory runs that is not on the forecast is marked. Write the reason next to each one and export the list —
+                those reasons are what get built into the planner next.</>,
+            ]} />
+          </Section>
+
           <Section id="compat" open={open} toggle={toggle} title="Machine compatibility, and why it matters">
             <P>
               A paper bag is not machine-agnostic. Handle type, print colours and bag construction all

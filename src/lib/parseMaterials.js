@@ -64,6 +64,11 @@ export function parseMaterialsGrid(grid) {
   const cSafe = at('SftyStk', 'Safety Stock', 'Min Stock');
   const cLead = at('LdTime', 'Lead Time');
   const cPlt  = at('Plt', 'Plant');
+  const cOpnSal = at('OpnSalStk', 'Open Sales Stock');
+  const cOpnDel = at('OpnDel', 'Open Deliveries');
+  const c3m   = at('3MTotQty');
+  const cPal  = at('PalQt', 'Pallet Qty');
+  const opt = (c, row) => (c === -1 ? 0 : toNumber(row[c]));
 
   const materials = [];
   const seen = new Set();
@@ -94,6 +99,10 @@ export function parseMaterialsGrid(grid) {
       // QuickBase writes 00/00/0000 when nothing is inbound.
       eta: eta && !eta.startsWith('00/00') ? eta : null,
       plant: cPlt === -1 ? '' : String(row[cPlt] ?? '').trim(),
+      // Confirmed demand not yet shipped: open sales orders plus open deliveries, in the stock unit.
+      open_orders: opt(cOpnSal, row) + opt(cOpnDel, row),
+      last_3_months_qty: opt(c3m, row),
+      per_pallet: opt(cPal, row),
     });
   }
 

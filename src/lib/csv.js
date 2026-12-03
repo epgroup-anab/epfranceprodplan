@@ -64,7 +64,7 @@ export function headerIndex(headerRow) {
     for (const c of candidates) {
       const k = key(c);
       if (!k) continue;
-      const partial = keys.findIndex((h) => h.startsWith(k) || k.startsWith(h));
+      const partial = keys.findIndex((h) => h && (h.startsWith(k) || k.startsWith(h)));
       if (partial !== -1) return partial;
     }
     return -1;

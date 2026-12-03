@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Play, ChevronLeft, ChevronRight, Download, Trash2, BarChart3, AlertTriangle, Info, Pencil, ListOrdered } from 'lucide-react';
-import { generatePlan, planSignature } from '../engine/scheduler.js';
+import { generatePlan, planSignature, replanKeeping } from '../engine/scheduler.js';
 import { applyRangeEdit } from '../engine/planEdit.js';
 import { shiftsPerDay, DAY_NAMES, SATURDAY, formatDate, addWeeks, addDays } from '../engine/capacity.js';
 import { Card, Button, Stat, Empty, Notice, fmt, PriorityBadge } from './ui.jsx';
 import PlanEditDialog from './PlanEditDialog.jsx';
+import ManualPlanCompare from './ManualPlanCompare.jsx';
 import { downloadCsv } from '../lib/storage.js';
 import { customerLogo } from '../lib/brands.js';
 
@@ -33,13 +34,18 @@ export default function PlanningTab({ orders, machines, skus, plan, runOrder, on
   const [error, setError] = useState(null);
   const [openDay, setOpenDay] = useState(null);
 
+  const [keepWeeks, setKeepWeeks] = useState(0);
+
   const runPlan = () => {
     setBusy(true); setError(null);
     // Yield a frame so the button paints its busy state before we block.
     setTimeout(() => {
       try {
-        const result = generatePlan(orders, machines, { runOrder, skus });
+        const result = plan && keepWeeks > 0
+          ? replanKeeping(plan, orders, machines, keepWeeks, { runOrder, skus })
+          : generatePlan(orders, machines, { runOrder, skus });
         onPlan(result);
+        setKeepWeeks(0);
         setWeek(0);
         setOpenDay(null);
       } catch (e) { setError(e.message); }
@@ -100,6 +106,7 @@ export default function PlanningTab({ orders, machines, skus, plan, runOrder, on
           ? (plan.weeks > 0
             ? `Week ${week + 1} of ${plan.weeks} — ${formatDate(weekStart)} to ${formatDate(addDays(weekStart, 6))}`
               + (plan.editCount ? ` · ${plan.editCount} manual edit${plan.editCount > 1 ? 's' : ''}` : '')
+              + (plan.keptWeeks ? ` · week${plan.keptWeeks > 1 ? `s 1–${plan.keptWeeks}` : ' 1'} kept from the previous plan` : '')
             : 'Nothing was placed on the grid.')
           : `${orders.length} orders ready. Generating plans the entire order book across as many weeks as it takes.`}
         right={
@@ -116,6 +123,16 @@ export default function PlanningTab({ orders, machines, skus, plan, runOrder, on
                 <Button variant="ghost" onClick={exportPlan}><Download className="w-4 h-4" />Export</Button>
                 <Button variant="danger" onClick={() => { onClear(); setWeek(0); }}><Trash2 className="w-4 h-4" /></Button>
               </>
+            )}
+            {plan && plan.weeks > 1 && (
+              <select value={keepWeeks} onChange={(e) => setKeepWeeks(Number(e.target.value))}
+                title="Keep the weeks already running exactly as planned, and re-plan only what comes after"
+                className="px-2 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-blue-500">
+                <option value={0}>From scratch</option>
+                {Array.from({ length: Math.min(4, plan.weeks - 1) }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>Keep week{n > 1 ? `s 1–${n}` : ' 1'} ({formatDate(addDays(addWeeks(plan.startWeek, n), -1)).replace(/ \d{4}$/, '')})</option>
+                ))}
+              </select>
             )}
             <Button onClick={runPlan} disabled={busy}>
               <Play className="w-4 h-4" />{busy ? 'Planning…' : plan ? 'Re-plan' : 'Generate Plan'}
@@ -137,7 +154,7 @@ export default function PlanningTab({ orders, machines, skus, plan, runOrder, on
                 <div className="mb-4">
                   <Notice tone="warn">
                     {plan.inputSignature
-                      ? 'Priorities, the weekly run order, machine compatibility or shift patterns have changed since this plan was generated. '
+                      ? 'The forecast sheet, stock, priorities, the weekly run order, machine compatibility or shift patterns have changed since this plan was generated. To keep the weeks already running, choose "Keep weeks…" next to Re-plan. '
                       : 'This plan was made by an earlier version of the planner, before weekend shifts.'}
                     Press <strong>Re-plan</strong> to rebuild it, or keep this one and edit it by hand.
                   </Notice>
@@ -172,6 +189,8 @@ export default function PlanningTab({ orders, machines, skus, plan, runOrder, on
       </Card>
 
       {plan && <PlanNotices plan={plan} />}
+
+      {plan && <ManualPlanCompare plan={plan} orders={orders} machines={machines} skus={skus} />}
 
       {openDay && (
         <PlanEditDialog

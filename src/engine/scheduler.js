@@ -33,6 +33,9 @@ export const PINNED_MACHINES = { 35627: 'MC-1' };
 /** Every changeover costs one shift, whatever changes. */
 export const CHANGEOVER_SHIFTS = 1;
 
+/** How much later a job may finish on its first-choice machine before it moves to a freer one. */
+const PREFERRED_HEAD_START_WEEKS = 1;
+
 const MAX_HORIZON_WEEKS = 52;
 
 /* ------------------------------------------------------------------ */
@@ -149,23 +152,34 @@ function allocate(ranked, machines, horizonWeeks, queued = {}) {
     if (!eligible.length) { unplaced.push({ order, bags: remaining, reason: 'no compatible machine' }); continue; }
 
     const preferred = eligible[0].id;
+    const pinned = !!PINNED_MACHINES[order.sap_code] || !!order.primary_machine_only;
+    const tried = new Set();
 
-    for (const machine of eligible) {
-      if (remaining <= 0) break;
-      const rate = perShift[machine.id];
-      if (!rate) continue;
+    while (remaining > 0) {
+      // Each piece of work goes to the machine that would finish it soonest.
+      // The first-choice machine gets a head start, so work only moves when
+      // another machine is clearly freer. Pinned work fills its machine first.
+      let best = null;
+      for (const machine of eligible) {
+        if (tried.has(machine.id)) continue;
+        const rate = perShift[machine.id];
+        if (!rate) continue;
+        const last = blocks[machine.id][blocks[machine.id].length - 1];
+        const changeover = last && last.order.sap_code !== order.sap_code ? CHANGEOVER_SHIFTS : 0;
+        const freeShifts = capShifts[machine.id] - usedShifts[machine.id] - changeover;
+        if (freeShifts <= 0) continue;
+        const take = Math.min(remaining, freeShifts * rate);
+        const perWeek = capShifts[machine.id] / horizonWeeks || 1;
+        const finish = (usedShifts[machine.id] + changeover + Math.ceil(take / rate)) / perWeek
+          - (machine.id === preferred ? PREFERRED_HEAD_START_WEEKS : 0);
+        const score = pinned && machine.id === preferred ? -Infinity : finish;
+        if (!best || score < best.score) best = { machine, rate, changeover, take, score };
+      }
+      if (!best) break;
 
-      // A new SKU on this machine costs a changeover shift.
-      const last = blocks[machine.id][blocks[machine.id].length - 1];
-      const changeover = last && last.order.sap_code !== order.sap_code ? CHANGEOVER_SHIFTS : 0;
-      const freeShifts = capShifts[machine.id] - usedShifts[machine.id] - changeover;
-      if (freeShifts <= 0) continue;
-
-      const take = Math.min(remaining, freeShifts * rate);
-      if (take <= 0) continue;
-
-      const shiftsNeeded = Math.ceil(take / rate);
-      usedShifts[machine.id] += shiftsNeeded + changeover;
+      const { machine, rate, changeover, take } = best;
+      tried.add(machine.id);
+      usedShifts[machine.id] += Math.ceil(take / rate) + changeover;
       blocks[machine.id].push({ order, bags: take });
       remaining -= take;
 
@@ -191,9 +205,9 @@ function allocate(ranked, machines, horizonWeeks, queued = {}) {
  * Every changeover costs the same shift, but grouping by width still means
  * fewer of them overall and a plan the shop floor recognises.
  */
-function sequence(blocks) {
+function sequence(blocks, runningSap = null) {
   const fixed = blocks.filter((b) => b.queued);
-  const last = fixed[fixed.length - 1]?.order.sap_code;
+  const last = fixed[fixed.length - 1]?.order.sap_code ?? runningSap;
   const rest = blocks.filter((b) => !b.queued).sort((a, b) =>
     ((b.order.sap_code === last) - (a.order.sap_code === last)) ||
     ((a.order.roll_width_mm ?? 0) - (b.order.roll_width_mm ?? 0)) ||
@@ -336,13 +350,14 @@ export function generatePlan(orders, machines, options = {}) {
   let changeovers = 0, widthChanges = 0, colourChanges = 0;
 
   for (const machine of active) {
-    const seq = sequence(result.blocks[machine.id] || []);
+    const running = options.initialProducts?.[machine.id] || null;
+    const seq = sequence(result.blocks[machine.id] || [], running?.sap_code);
     if (!seq.length) continue;
 
     const rate = bagsPerShift(machine);
     const perWeek = weekSlots(machine);
     let cursor = 0;                        // running slot index across all weeks
-    let previous = null;
+    let previous = running;
 
     const nextSlot = () => {
       const week = Math.floor(cursor / perWeek.length);
@@ -430,6 +445,40 @@ export function generatePlan(orders, machines, options = {}) {
     inputSignature: signature,
     generatedAt: new Date().toISOString(),
     editCount: 0,
+  };
+}
+
+/**
+ * Re-plan but keep the first `keepWeeks` weeks of the current plan exactly as
+ * they are. Bags already scheduled in those weeks count against demand, and
+ * each machine carries on from the product it ends on, so a new sheet or a
+ * new run order only changes the weeks that have not started.
+ */
+export function replanKeeping(oldPlan, orders, machines, keepWeeks, options = {}) {
+  const from = addWeeks(oldPlan.startWeek, keepWeeks);
+  const kept = oldPlan.slots.filter((s) => s.date < from);
+
+  const made = {};
+  const lastOn = {};
+  for (const s of kept) {
+    if (s.type === 'production') made[s.sap_code] = (made[s.sap_code] || 0) + s.bags;
+    const prev = lastOn[s.machine_id];
+    if (!prev || s.date > prev.date || (s.date === prev.date && s.shift > prev.shift)) lastOn[s.machine_id] = s;
+  }
+  const initialProducts = {};
+  for (const [id, s] of Object.entries(lastOn)) {
+    if (s.type === 'production') initialProducts[id] = { sap_code: s.sap_code, roll_width_mm: s.roll_width_mm, print_colors: s.print_colors };
+  }
+
+  const remaining = orders.map((o) => ({ ...o, net_bags_required: Math.max(0, o.net_bags_required - (made[o.sap_code] || 0)) }));
+  const fresh = generatePlan(remaining, machines, { ...options, weekStart: from, initialProducts });
+  const slots = [...kept, ...fresh.slots.map((s) => ({ ...s, week: s.week + keepWeeks }))];
+
+  return {
+    ...recomputePlan({ ...fresh, slots, startWeek: oldPlan.startWeek, editCount: oldPlan.editCount || 0 }, machines, orders),
+    keptWeeks: keepWeeks,
+    dataWarnings: (fresh.dataWarnings || []).filter((w) => !(kept.length && /^Nothing was scheduled/.test(w.message))),
+    inputSignature: planSignature(orders, machines, options.runOrder),
   };
 }
 

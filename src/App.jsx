@@ -4,6 +4,7 @@ import ImportTab from './components/ImportTab.jsx';
 import OrdersTab from './components/OrdersTab.jsx';
 import WeeklyPrioritiesTab from './components/WeeklyPrioritiesTab.jsx';
 import { emptyRunOrder } from './lib/runOrder.js';
+import { snapshotSheet, compareSheets } from './lib/forecastChanges.js';
 import StockTab from './components/StockTab.jsx';
 import MachinesTab from './components/MachinesTab.jsx';
 import PlanningTab from './components/PlanningTab.jsx';
@@ -40,8 +41,11 @@ export default function App() {
   const skus = useMemo(() => mergeSkus(skuOverrides), [skuOverrides]);
   const machines = useMemo(() => mergeMachines(machineOverrides), [machineOverrides]);
 
-  /** Orders as the planner sees them: live QuickBase stock filled in where the sheet has none. */
-  const plannedOrders = useMemo(() => applyStockToOrders(orders, materials), [orders, materials]);
+  const [basis, setBasis] = useState(() => load('pps_demand_basis', 'sheet') || 'sheet');
+  const handleBasis = (b) => { setBasis(b); save('pps_demand_basis', b); };
+
+  /** Orders as the planner sees them: live QuickBase stock, open orders and shipments filled in. */
+  const plannedOrders = useMemo(() => applyStockToOrders(orders, materials, basis), [orders, materials, basis]);
 
   // Restore whatever was here last time.
   useEffect(() => {
@@ -65,10 +69,20 @@ export default function App() {
     setLive({ status: result.status, fetchedAt: result.fetchedAt, error: result.error, loading: false });
   };
 
+  const [prevSheet, setPrevSheet] = useState(() => load('pps_prev_sheet', null));
+  const changes = useMemo(() => compareSheets(prevSheet, orders), [prevSheet, orders]);
+
+  /**
+   * A new sheet keeps the current plan (it shows as out of date), so the
+   * planner can keep the weeks already running and re-plan only the rest.
+   * The last sheet is remembered even through Clear all, for the change report.
+   */
   const handleOrders = (parsed, filename) => {
+    const last = load('pps_last_sheet', null);
+    if (last) { save('pps_prev_sheet', last); setPrevSheet(last); }
+    save('pps_last_sheet', snapshotSheet(parsed, filename));
     setOrders(parsed); save('orders', parsed);
     const s = { ...sources, orders: filename }; setSources(s); save('pps_sources', s);
-    setPlan(null); clear('plan');          // old plan no longer matches the orders
     setTab('orders');
   };
 
@@ -170,6 +184,7 @@ export default function App() {
         )}
         {tab === 'orders'   && (
           <OrdersTab orders={plannedOrders} sourceName={sources.orders} machines={machines} skus={skus}
+            basis={basis} onBasis={handleBasis} changes={changes}
             onPriority={handlePriority} onResetPriorities={handleResetPriorities} onSkuChange={handleSkuChange} />
         )}
         {tab === 'priorities' && (

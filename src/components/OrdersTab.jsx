@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, ClipboardList, ArrowUpDown, RotateCcw, ChevronDown, Pencil } from 'lucide-react';
+import { Search, ClipboardList, ArrowUpDown, RotateCcw, ChevronDown, Pencil, Download } from 'lucide-react';
 import { Card, Empty, TableWrap, Th, Td, Button, Notice, fmt } from './ui.jsx';
+import { downloadCsv } from '../lib/storage.js';
 import { PRIORITY_LEVELS, priorityMeta } from '../lib/priority.js';
 import { machineTogglePatch } from '../lib/master.js';
 
@@ -9,7 +10,7 @@ const coverTone = (c) =>
   : c < 2 ? 'text-amber-600 font-medium'
   : 'text-slate-600';
 
-export default function OrdersTab({ orders, sourceName, machines, skus, onPriority, onResetPriorities, onSkuChange }) {
+export default function OrdersTab({ orders, sourceName, machines, skus, basis, onBasis, changes, onPriority, onResetPriorities, onSkuChange }) {
   const editedSkus = useMemo(
     () => new Set(skus.filter((s) => s.edited).map((s) => String(s.sap_code))),
     [skus],
@@ -51,8 +52,11 @@ export default function OrdersTab({ orders, sourceName, machines, skus, onPriori
   const netBags = orders.reduce((a, o) => a + o.net_bags_required, 0);
   const critical = orders.filter((o) => o.cover_weeks < 1).length;
   const overridden = orders.filter((o) => o.priority_source === 'manual');
+  const hasMonths = orders.some((o) => o.month_count);
+  const openOver = orders.filter((o) => o.open_orders_exceed_sheet);
 
   return (
+    <div className="space-y-5">
     <Card
       title={`Orders — ${orders.length} lines`}
       subtitle={`${sourceName ? `From ${sourceName}. ` : ''}${fmt(totalBags)} bags demanded, ${fmt(netBags)} still to make after stock on hand.${critical ? ` ${critical} below one week of cover.` : ''}`}
@@ -76,6 +80,34 @@ export default function OrdersTab({ orders, sourceName, machines, skus, onPriori
         </div>
       }
     >
+      {hasMonths && (
+        <div className="px-5 pt-4 flex flex-wrap items-center gap-3">
+          <span className="text-xs font-medium text-slate-600">Plan demand from</span>
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+            {[['sheet', 'The sheet\u2019s months'], ['estimate', 'Tool estimate']].map(([id, label]) => (
+              <button key={id} onClick={() => onBasis(id)}
+                className={`px-3 py-1 text-xs font-medium rounded-md ${basis === id ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-slate-400 max-w-2xl">
+            Tool estimate per month = average of the sheet&rsquo;s Monthly Forecast and what actually shipped over the last 3 months (live from QuickBase),
+            never below the open orders already confirmed in SAP. MTO lines keep the sheet&rsquo;s months. Re-plan after switching.
+          </span>
+        </div>
+      )}
+
+      {openOver.length > 0 && (
+        <div className="px-5 pt-3">
+          <Notice tone="warn">
+            Confirmed open orders in SAP are larger than the sheet&rsquo;s whole horizon for {openOver.length} line{openOver.length > 1 ? 's' : ''}:{' '}
+            {openOver.map((o) => `${o.sap_code} (${fmt(o.open_orders_cartons)} ctn on order vs ${fmt(o.sheet_monthly_cartons * o.month_count)} on the sheet)`).join(', ')}.
+            {basis === 'sheet' ? ' Switch to Tool estimate to plan at least the open orders, or update the sheet.' : ' The tool estimate plans at least the open orders.'}
+          </Notice>
+        </div>
+      )}
+
       {overridden.length > 0 && (
         <div className="px-5 pt-4">
           <Notice tone="info">
@@ -94,7 +126,14 @@ export default function OrdersTab({ orders, sourceName, machines, skus, onPriori
             <Th>Product</Th>
             <Th>Machines</Th>
             <SortTh k="roll_width_mm" className="text-right">Width</SortTh>
-            <SortTh k="monthly_requirement_cartons" className="text-right">Monthly</SortTh>
+            {hasMonths ? (
+              <>
+                <SortTh k="sheet_monthly_cartons" className={`text-right ${basis === 'sheet' ? 'text-slate-900' : ''}`}>Sheet /mo</SortTh>
+                <SortTh k="last_3_months_monthly_cartons" className="text-right">Shipped /mo</SortTh>
+                <SortTh k="estimate_monthly_cartons" className={`text-right ${basis === 'estimate' ? 'text-slate-900' : ''}`}>Estimate /mo</SortTh>
+                <SortTh k="open_orders_cartons" className="text-right">Open orders</SortTh>
+              </>
+            ) : <SortTh k="monthly_requirement_cartons" className="text-right">Monthly</SortTh>}
             <SortTh k="stock_cartons" className="text-right">Stock</SortTh>
             <SortTh k="cover_weeks" className="text-right">Cover</SortTh>
             <SortTh k="total_bags_required" className="text-right">Bags needed</SortTh>
@@ -115,7 +154,22 @@ export default function OrdersTab({ orders, sourceName, machines, skus, onPriori
                   onReset={() => onSkuChange(o.sap_code, null)} />
               </Td>
               <Td className="text-right tabular-nums">{o.roll_width_mm ? `${o.roll_width_mm}mm` : '—'}</Td>
-              <Td className="text-right tabular-nums">{fmt(o.monthly_requirement_cartons)}</Td>
+              {hasMonths ? (
+                <>
+                  <Td className={`text-right tabular-nums ${basis === 'sheet' ? 'font-medium' : 'text-slate-400'}`}>{fmt(o.sheet_monthly_cartons)}</Td>
+                  <Td className="text-right tabular-nums text-slate-500" title="Average per month actually shipped over the last 3 months (QuickBase 3MTotQty ÷ 3)">
+                    {o.last_3_months_monthly_cartons == null ? '—' : fmt(o.last_3_months_monthly_cartons)}
+                  </Td>
+                  <Td className={`text-right tabular-nums ${basis === 'estimate' ? 'font-medium' : 'text-slate-400'}`}
+                      title={o.forecast_mto ? 'Make to order — planned from the sheet\u2019s months' : `Forecast ${o.forecast_monthly_cartons ?? '—'}, shipped ${o.last_3_months_monthly_cartons ?? o.sheet_past3_avg_cartons ?? '—'} per month`}>
+                    {o.forecast_mto ? <span className="text-[10px] text-slate-400">MTO</span> : o.estimate_monthly_cartons == null ? '—' : fmt(o.estimate_monthly_cartons)}
+                  </Td>
+                  <Td className={`text-right tabular-nums ${o.open_orders_exceed_sheet ? 'text-red-600 font-semibold' : 'text-slate-500'}`}
+                      title="Open sales orders plus open deliveries, live from QuickBase">
+                    {o.open_orders_cartons == null ? '—' : fmt(o.open_orders_cartons)}
+                  </Td>
+                </>
+              ) : <Td className="text-right tabular-nums">{fmt(o.monthly_requirement_cartons)}</Td>}
               <Td className="text-right tabular-nums" title={o.stock_source === 'quickbase' ? 'Free stock in cartons, live from QuickBase Plant 9000' : o.stock_unknown ? 'Not found in QuickBase — treated as zero' : 'From the sheet'}>
                 {fmt(o.stock_cartons)}
                 {o.stock_source === 'quickbase' && <span className="ml-1 text-[9px] font-semibold text-emerald-600 align-middle">QB</span>}
@@ -130,6 +184,47 @@ export default function OrdersTab({ orders, sourceName, machines, skus, onPriori
         </tbody>
       </TableWrap>
       {!rows.length && <p className="text-center text-sm text-slate-500 py-8">Nothing matches that filter.</p>}
+    </Card>
+    {changes && <ForecastChanges changes={changes} />}
+    </div>
+  );
+}
+
+/** What moved since the previous sheet, ready to send to the commercial team. */
+function ForecastChanges({ changes }) {
+  const { rows, previousName, previousAt, totalBefore, totalAfter } = changes;
+  const label = { new: 'New line', dropped: 'Dropped', up: 'Up', down: 'Down' };
+  const tone = { new: 'text-blue-700 bg-blue-50', dropped: 'text-slate-600 bg-slate-100', up: 'text-amber-800 bg-amber-50', down: 'text-red-700 bg-red-50' };
+  const exportRows = () => downloadCsv([
+    ['SAP Code', 'Product', 'Change', 'Previous cartons / month', 'New cartons / month', 'Change %'],
+    ...rows.map((r) => [r.sap_code, r.description, label[r.change], r.before ?? '', r.after ?? '', r.pct ?? '']),
+  ], 'forecast-changes.csv');
+
+  return (
+    <Card
+      title={`Forecast changes since the last sheet — ${rows.length} line${rows.length === 1 ? '' : 's'}`}
+      subtitle={`Compared with ${previousName || 'the previous sheet'}, loaded ${new Date(previousAt).toLocaleDateString('en-GB', { dateStyle: 'medium' })}. Per month, so sheets covering different months still compare. Total ${fmt(totalBefore)} → ${fmt(totalAfter)} cartons a month. Shown: new and dropped lines, and changes of at least 25% and 100 cartons a month.`}
+      right={rows.length > 0 && <Button variant="ghost" onClick={exportRows}><Download className="w-4 h-4" />Export</Button>}
+    >
+      {rows.length ? (
+        <TableWrap>
+          <thead className="bg-slate-50">
+            <tr><Th>SAP</Th><Th>Product</Th><Th>Change</Th><Th className="text-right">Before /mo</Th><Th className="text-right">Now /mo</Th><Th className="text-right">%</Th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.sap_code}>
+                <Td className="font-mono text-xs">{r.sap_code}</Td>
+                <Td className="max-w-[24rem] truncate">{r.description}</Td>
+                <Td><span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${tone[r.change]}`}>{label[r.change]}</span></Td>
+                <Td className="text-right tabular-nums">{r.before == null ? '—' : fmt(r.before)}</Td>
+                <Td className="text-right tabular-nums">{r.after == null ? '—' : fmt(r.after)}</Td>
+                <Td className="text-right tabular-nums">{r.pct == null ? '' : `${r.pct > 0 ? '+' : ''}${r.pct}%`}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </TableWrap>
+      ) : <p className="px-5 py-6 text-sm text-slate-500">No big changes — every line is within 25% or 100 cartons a month of the previous sheet.</p>}
     </Card>
   );
 }

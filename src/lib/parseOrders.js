@@ -83,6 +83,8 @@ export function parseOrderGrid(grid, skus = mergeSkus()) {
   const cWidth    = at('Roll Width (mm)', 'Roll Width', 'Roll width');
   const cBpc      = at('Bags Per Carton', 'No of bags in cartons', 'Bags/Carton');
   const cMonthly  = at('Monthly Requirement (Cartons)', 'Monthly requirement Cartons', 'Monthly Requirement', 'Monthly Forecast');
+  const cForecast = at('Monthly Forecast');
+  const cPast3    = at('PAST 3 MTH AVG', 'Past 3 Month Average', 'Past 3 Months');
   const cStock    = at('Current Stock (Cartons)', 'Current Stock', 'Stock', 'FG Stock', 'Stock on hand');
   const cWeeks    = Array.from({ length: 9 }, (_, i) => at(`Week ${i + 1}`));
   const months    = monthColumns(headerRow);
@@ -110,11 +112,12 @@ export function parseOrderGrid(grid, skus = mergeSkus()) {
     let weekBags;
     let totalBags;
     let weeklyBags;
+    const horizonWeeks = Math.max(4, Math.round(months.length * 4.33));
+    const forecastCell = cForecast === -1 ? '' : String(row[cForecast] ?? '').trim();
 
     if (months.length) {
       // Month columns are cartons. A quarter is ~13 weeks; cover uses that pace.
       const cartons = months.reduce((sum, col) => sum + Math.max(0, toNumber(row[col.index])), 0);
-      const horizonWeeks = Math.max(4, Math.round(months.length * 4.33));
       totalBags = Math.round(cartons * bagsPerCarton);
       weeklyBags = totalBags > 0 ? Math.round(totalBags / horizonWeeks) : 0;
       weekBags = Array.from({ length: horizonWeeks }, () => weeklyBags);
@@ -148,6 +151,16 @@ export function parseOrderGrid(grid, skus = mergeSkus()) {
       week_bags: weekBags,
       total_bags_required: months.length ? totalBags : (totalBags || Math.round(monthlyCartons * bagsPerCarton)),
       weekly_bags: weeklyBags,
+      // Kept so the tool can work out its own demand estimate alongside the sheet's months.
+      month_count: months.length,
+      horizon_weeks: months.length ? horizonWeeks : null,
+      sheet_bags_required: months.length ? totalBags : null,
+      sheet_monthly_cartons: months.length
+        ? Math.round(months.reduce((sum, col) => sum + Math.max(0, toNumber(row[col.index])), 0) / months.length)
+        : null,
+      forecast_mto: /^MTO$/i.test(forecastCell),
+      forecast_monthly_cartons: /^MTO$/i.test(forecastCell) || forecastCell === '' ? null : toNumber(forecastCell),
+      sheet_past3_avg_cartons: cPast3 === -1 ? null : toNumber(row[cPast3]),
       assumed_from: master?.assumed_from || null,
       in_master: !!master,
     });

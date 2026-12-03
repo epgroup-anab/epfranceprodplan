@@ -94,20 +94,66 @@ export function applyMasterToOrders(orders, skus = mergeSkus()) {
  * no stock column (the demand projection does not). Free stock (FStk) in
  * cartons is what counts; blocked and committed cartons cannot ship.
  */
-export function applyStockToOrders(orders, materials) {
-  const free = new Map((materials || []).map((m) => [String(m.sap_code), m]));
+/**
+ * The tool's own monthly demand, in cartons: the average of the sheet's
+ * Monthly Forecast and the last three months actually shipped (QuickBase,
+ * else the sheet's PAST 3 MTH AVG). Make-to-order lines have no estimate —
+ * they keep the sheet's months, which hold the known orders.
+ */
+export function demandEstimate(order, material) {
+  if (order.forecast_mto || !order.month_count) return null;
+  const history = material?.last_3_months_qty > 0 ? material.last_3_months_qty / 3 : order.sheet_past3_avg_cartons;
+  const signals = [order.forecast_monthly_cartons, history].filter((v) => v > 0);
+  if (!signals.length) return null;
+  return Math.round(signals.reduce((a, b) => a + b, 0) / signals.length);
+}
+
+/**
+ * Bring live QuickBase data onto the order lines: free stock (when the sheet
+ * has none), open orders and last-three-months shipments. With
+ * basis = 'estimate', demand comes from demandEstimate() instead of the
+ * sheet's months, and never below the confirmed open orders.
+ */
+export function applyStockToOrders(orders, materials, basis = 'sheet') {
+  const bySap = new Map((materials || []).map((m) => [String(m.sap_code), m]));
+  // McDonald's and a few others are held in packs (PAC), which the forecast counts the same way as cartons.
+  const countable = (m) => m && /^(KAR|CAR|CTN|PAC)$/i.test(m.unit || 'KAR');
+
   return orders.map((o) => {
-    if (!o.stock_unknown) return o;
-    const m = free.get(String(o.sap_code));
-    const cartons = m && /^(KAR|CAR|CTN)$/i.test(m.unit || 'KAR') ? Math.max(0, m.free_stock) : 0;
-    const stockBags = cartons * (o.bags_per_carton || 250);
-    return {
-      ...o,
-      stock_cartons: cartons,
-      stock_bags: stockBags,
-      stock_source: m ? 'quickbase' : null,
-      cover_weeks: o.weekly_bags > 0 ? Math.round((stockBags / o.weekly_bags) * 10) / 10 : 99,
-      net_bags_required: Math.max(0, o.total_bags_required - stockBags),
+    const m = bySap.get(String(o.sap_code));
+    const bpc = o.bags_per_carton || 250;
+    const live = countable(m)
+      ? { open_orders_cartons: m.open_orders, last_3_months_monthly_cartons: Math.round(m.last_3_months_qty / 3) }
+      : { open_orders_cartons: null, last_3_months_monthly_cartons: null };
+
+    const estimate = demandEstimate(o, countable(m) ? m : null);
+    let demand = {};
+    if (o.sheet_bags_required != null) {
+      const useEstimate = basis === 'estimate' && estimate != null;
+      const base = useEstimate ? estimate * o.month_count * bpc : o.sheet_bags_required;
+      const total = basis === 'estimate' ? Math.max(base, (live.open_orders_cartons || 0) * bpc) : base;
+      const weekly = total > 0 ? Math.round(total / o.horizon_weeks) : 0;
+      demand = {
+        total_bags_required: total,
+        weekly_bags: weekly,
+        week_bags: Array.from({ length: o.horizon_weeks }, () => weekly),
+        monthly_requirement_cartons: Math.round(total / bpc / o.month_count),
+        demand_source: total > base ? 'open orders' : useEstimate ? 'estimate' : 'sheet',
+      };
+    }
+    const next = {
+      ...o, ...live, ...demand, estimate_monthly_cartons: estimate,
+      open_orders_exceed_sheet: o.sheet_bags_required != null && (live.open_orders_cartons || 0) * bpc > o.sheet_bags_required,
     };
+
+    if (o.stock_unknown) {
+      const cartons = countable(m) ? Math.max(0, m.free_stock) : 0;
+      next.stock_cartons = cartons;
+      next.stock_bags = cartons * bpc;
+      next.stock_source = m ? 'quickbase' : null;
+    }
+    next.cover_weeks = next.weekly_bags > 0 ? Math.round((next.stock_bags / next.weekly_bags) * 10) / 10 : 99;
+    next.net_bags_required = Math.max(0, next.total_bags_required - next.stock_bags);
+    return next;
   });
 }
