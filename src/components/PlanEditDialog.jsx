@@ -30,8 +30,9 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
   const [fromDate, setFromDate] = useState(date);
   const [fromShift, setFromShift] = useState(1);
   const [toDate, setToDate] = useState(date);
-  const [toShift, setToShift] = useState(MAX_SHIFTS_PER_DAY);
-  const [perShift, setPerShift] = useState(String(rate));
+  const shiftNumbers = Array.from({ length: Math.max(1, ...DAY_NAMES.map((_, d) => shiftsPerDay(machine, d))) }, (_, i) => i + 1);
+  const [toShift, setToShift] = useState(shiftNumbers.length);
+  const [perShift, setPerShift] = useState(String(bagsPerShift(machine, firstRun?.sap_code)));
   const [shiftExisting, setShiftExisting] = useState(true);
   const [note, setNote] = useState('');
   const [widthChange, setWidthChange] = useState(false);
@@ -108,10 +109,11 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
             : (
               <div className="rounded-lg border border-slate-200 divide-y divide-slate-100">
                 {Array.from({ length: shiftsPerDay(machine, dayIndex) }, (_, i) => {
-                  const s = daySlots.find((x) => x.shift === i + 1);
-                  return (
-                    <div key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
-                      <span className="w-14 text-xs font-medium text-slate-400">Shift {i + 1}</span>
+                  const parts = daySlots.filter((x) => x.shift === i + 1);
+                  return (parts.length ? parts : [null]).map((s, k) => (
+                    <div key={`${i}-${k}`} className="flex items-center gap-3 px-3 py-2 text-sm">
+                      <span className="w-14 text-xs font-medium text-slate-400">{k === 0 ? `Shift ${i + 1}` : ''}</span>
+                      {s?.hours != null && <span className="w-10 text-xs tabular-nums text-slate-400">{s.hours}h</span>}
                       {!s && <span className="text-slate-400">Free</span>}
                       {s?.type === 'changeover' && <span className="text-slate-600">{s.description}</span>}
                       {s?.type === 'breakdown' && <span className="font-medium text-red-700">{s.downtime_id ? s.description : `Breakdown — ${s.description}`}</span>}
@@ -124,7 +126,7 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
                       )}
                       {s?.edited && <span className="text-[10px] font-medium text-blue-600">by hand</span>}
                     </div>
-                  );
+                  ));
                 })}
               </div>
             )}
@@ -166,14 +168,15 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
             <div className="grid sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <Field label="SAP code" hint="Pick from the list or type any SAP code — it does not need to be on the forecast sheet.">
-                  <input list="plan-edit-saps" value={sap} onChange={(e) => setSap(e.target.value)}
+                  <input list="plan-edit-saps" value={sap}
+                         onChange={(e) => { setSap(e.target.value); setPerShift(String(bagsPerShift(machine, e.target.value.trim()))); }}
                          className={`${inputClass} font-mono`} placeholder="e.g. 37978" />
                   <datalist id="plan-edit-saps">
                     {choices.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
                   </datalist>
                 </Field>
               </div>
-              <Field label="Bags per shift" hint={`A full shift on ${machine.id} is ${fmt(rate)}.`}>
+              <Field label="Bags per shift" hint={`A full shift on ${machine.id} is ${fmt(bagsPerShift(machine, code))}${bagsPerShift(machine, code) !== rate ? ` for ${code} (usually ${fmt(rate)})` : ''}.`}>
                 <input type="number" min="0" step="500" value={perShift}
                        onChange={(e) => setPerShift(e.target.value)} className={inputClass} />
               </Field>
@@ -241,7 +244,7 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
             </Field>
             <Field label="Starting shift">
               <select value={fromShift} onChange={(e) => setFromShift(Number(e.target.value))} className={inputClass}>
-                {[1, 2, 3].map((n) => <option key={n} value={n}>Shift {n}</option>)}
+                {shiftNumbers.map((n) => <option key={n} value={n}>Shift {n}</option>)}
               </select>
             </Field>
             {!(down && openEnded) && (
@@ -252,7 +255,7 @@ export default function PlanEditDialog({ plan, machine, orders, skus, date, onAp
                 </Field>
                 <Field label="Ending shift">
                   <select value={toShift} onChange={(e) => setToShift(Number(e.target.value))} className={inputClass}>
-                    {[1, 2, 3].map((n) => <option key={n} value={n}>Shift {n}</option>)}
+                    {shiftNumbers.map((n) => <option key={n} value={n}>Shift {n}</option>)}
                   </select>
                 </Field>
               </>

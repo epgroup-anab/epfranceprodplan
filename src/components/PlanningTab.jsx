@@ -263,7 +263,7 @@ function summariseDay(slots) {
       continue;
     }
     items.push({
-      key, type: s.type, sap_code: s.sap_code, description: s.description, label: s.label,
+      key, type: s.type, sap_code: s.sap_code, description: s.description, label: s.label, coHours: s.changeover_start === false ? null : s.changeover_hours,
       bags: s.bags, shifts: 1, edited: !!s.edited, manual: !!s.manual_sap, runOrder: !!s.run_order,
       width: !!s.width_change, firstShift: s.shift, lastShift: s.shift,
     });
@@ -315,7 +315,7 @@ function DayGrid({ machines, byMachine, weekStart, colours, customerOf, onDayCli
 
                 const slots = byMachine[machine.id]?.[dayIndex] || [];
                 const items = summariseDay(slots);
-                const free = shifts - slots.filter((s) => s.shift <= shifts).length;
+                const free = shifts - new Set(slots.filter((s) => s.shift <= shifts).map((s) => s.shift)).size;
                 const split = items.length > 1;
 
                 return (
@@ -337,7 +337,7 @@ function DayGrid({ machines, byMachine, weekStart, colours, customerOf, onDayCli
                                className="flex items-center justify-center gap-1 rounded border border-dashed border-slate-400 bg-white px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-600"
                                title={`${it.description}\n${shiftLabel(it)} — ${it.shifts} shift${it.shifts > 1 ? 's' : ''}`}>
                             {split && <span className="font-mono font-normal text-slate-400 normal-case">{shiftLabel(it)}</span>}
-                            {it.width ? 'Width change' : 'Changeover'}
+                            {it.width ? 'Width change' : 'Changeover'}{it.coHours ? ` ${it.coHours}h` : ''}
                             {it.edited && <Pencil className="w-2.5 h-2.5 opacity-60" />}
                           </div>
                         ) : (

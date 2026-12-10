@@ -1,9 +1,11 @@
-// 10 production machines. Live configuration as of Sep 2026.
-// capacity_per_shift is nominal; effective output = capacity_per_shift * efficiency.
-// Every machine can run three shifts seven days a week. SH-B and SH-C run all
-// weekend; Garant and Newlong weekend shifts depend on operators and are
-// changed on the Machines tab.
-// MC-SH-B / MC-SH-C speed is bags per minute × 60 × 8-hour shift; still under observation.
+// 10 production machines.
+// Two 12-hour shifts a day. capacity_per_shift is the actual output: the median
+// bags made on a weekday spent on one product, Jan–Nov 2026 (MC SAP DAILY OUTPUTS),
+// halved. rated_per_shift is the rated speed used in the Capacity vs Actual file
+// (80 bags/min Garant, 64 Newlong, 225 SH) over 12 hours.
+// Days run per week from the supervisors' roster (Dec 2026 – Feb 2027):
+// GM-1 and GM-2 Mon–Sat, NL-1 and NL-2 Mon–Fri, the rest every day.
+// Shifts can be changed on the Machines tab.
 
 export const MACHINES = [
   {
@@ -12,17 +14,19 @@ export const MACHINES = [
     "internal_name": "MC GM-1",
     "category": "GM 5QT FH",
     "description": "Garant Triumph 5QT Flat Handle",
-    "capacity_per_shift": 41000,
-    "efficiency": 0.95,
+    "capacity_per_shift": 60650,
+    "efficiency": 1,
     "max_print_colors": 2,
     "handle_type": "FLAT",
     "double_layer_capable": false,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 2,
+    "shifts_sun": 0,
     "status": "active",
-    "notes": "Primarily dedicated to CF FR 35627. Upgraded to 2-colour print 28-01-2026."
+    "notes": "Primarily dedicated to CF FR 35627. Upgraded to 2-colour print 28-01-2026.",
+    "rated_per_shift": 57600,
+    "shift_hours": 12
   },
   {
     "id": "MC-2",
@@ -30,17 +34,19 @@ export const MACHINES = [
     "internal_name": "MC GM-2",
     "category": "GM 5QT FH",
     "description": "Garant Triumph 5QT Flat Handle",
-    "capacity_per_shift": 41000,
-    "efficiency": 0.95,
+    "capacity_per_shift": 48400,
+    "efficiency": 1,
     "max_print_colors": 3,
     "handle_type": "FLAT",
     "double_layer_capable": false,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 2,
+    "shifts_sun": 0,
     "status": "active",
-    "notes": "Versatile machine — Sushi Shop, VIVAL, SPAR, Mandarine, System-U, LAD"
+    "notes": "Versatile machine — Sushi Shop, VIVAL, SPAR, Mandarine, System-U, LAD",
+    "rated_per_shift": 57600,
+    "shift_hours": 12
   },
   {
     "id": "MC-3",
@@ -48,17 +54,19 @@ export const MACHINES = [
     "internal_name": "MC GM-3",
     "category": "GM 5QT FH",
     "description": "Garant Triumph 5QT Flat Handle",
-    "capacity_per_shift": 41000,
-    "efficiency": 0.95,
+    "capacity_per_shift": 51900,
+    "efficiency": 1,
     "max_print_colors": 4,
     "handle_type": "FLAT",
     "double_layer_capable": false,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 2,
+    "shifts_sun": 2,
     "status": "active",
-    "notes": "Often runs Monoprix ALI, SPAR, Casino products. Upgraded to 4-colour print 29-01-2026."
+    "notes": "Often runs Monoprix ALI, SPAR, Casino products. Upgraded to 4-colour print 29-01-2026.",
+    "rated_per_shift": 57600,
+    "shift_hours": 12
   },
   {
     "id": "MC-4",
@@ -66,17 +74,19 @@ export const MACHINES = [
     "internal_name": "MC GM-4",
     "category": "GM 5QT FH",
     "description": "Garant Triumph 5QT Flat Handle",
-    "capacity_per_shift": 41000,
-    "efficiency": 0.95,
+    "capacity_per_shift": 60500,
+    "efficiency": 1,
     "max_print_colors": 1,
     "handle_type": "FLAT",
     "double_layer_capable": false,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 2,
+    "shifts_sun": 2,
     "status": "active",
-    "notes": "Runs BON SENS, NETTO, MORRISONS, System-U Drive"
+    "notes": "Runs BON SENS, NETTO, MORRISONS, System-U Drive",
+    "rated_per_shift": 57600,
+    "shift_hours": 12
   },
   {
     "id": "MC-5",
@@ -84,17 +94,19 @@ export const MACHINES = [
     "internal_name": "MC GM-5",
     "category": "GM 5F6 FH",
     "description": "Garant 5F6 Flat Handle (Double Layer capable)",
-    "capacity_per_shift": 41000,
-    "efficiency": 0.95,
+    "capacity_per_shift": 44250,
+    "efficiency": 1,
     "max_print_colors": 4,
     "handle_type": "FLAT",
     "double_layer_capable": true,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 2,
+    "shifts_sun": 2,
     "status": "active",
-    "notes": "ONLY machine for 4-color prints and double layer bags"
+    "notes": "ONLY machine for 4-color prints and double layer bags",
+    "rated_per_shift": 57600,
+    "shift_hours": 12
   },
   {
     "id": "MC-6",
@@ -102,17 +114,19 @@ export const MACHINES = [
     "internal_name": "MC GM-6",
     "category": "GM 5F6 TH",
     "description": "Garant 5F6 Twisted Handle",
-    "capacity_per_shift": 41000,
-    "efficiency": 0.95,
+    "capacity_per_shift": 50250,
+    "efficiency": 1,
     "max_print_colors": 2,
     "handle_type": "TWISTED",
     "double_layer_capable": false,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 2,
+    "shifts_sun": 2,
     "status": "active",
-    "notes": "ONLY machine for Twisted Handle products. Also capable of square bottom without handles."
+    "notes": "ONLY machine for Twisted Handle products. Also capable of square bottom without handles.",
+    "rated_per_shift": 57600,
+    "shift_hours": 12
   },
   {
     "id": "MC-NL1",
@@ -120,17 +134,19 @@ export const MACHINES = [
     "internal_name": "MC NL-1",
     "category": "NL FH",
     "description": "Newlong Flat Handle",
-    "capacity_per_shift": 30000,
-    "efficiency": 0.95,
+    "capacity_per_shift": 44750,
+    "efficiency": 1,
     "max_print_colors": 2,
     "handle_type": "FLAT",
     "double_layer_capable": false,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 0,
+    "shifts_sun": 0,
     "status": "active",
-    "notes": "ALDI, Naturalia, CF Spain, Casino products"
+    "notes": "ALDI, Naturalia, CF Spain, Casino products",
+    "rated_per_shift": 46080,
+    "shift_hours": 12
   },
   {
     "id": "MC-NL2",
@@ -138,17 +154,19 @@ export const MACHINES = [
     "internal_name": "MC NL-2",
     "category": "NL FH",
     "description": "Newlong Flat Handle",
-    "capacity_per_shift": 30000,
-    "efficiency": 0.95,
+    "capacity_per_shift": 47400,
+    "efficiency": 1,
     "max_print_colors": 2,
     "handle_type": "FLAT",
     "double_layer_capable": false,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 0,
+    "shifts_sun": 0,
     "status": "active",
-    "notes": "ALDI, Naturalia, Casino Corsica, Morrisons Takeaway"
+    "notes": "ALDI, Naturalia, Casino Corsica, Morrisons Takeaway",
+    "rated_per_shift": 46080,
+    "shift_hours": 12
   },
   {
     "id": "MC-SH-B",
@@ -156,8 +174,8 @@ export const MACHINES = [
     "internal_name": "MC SH-B",
     "category": "SOS FIXED",
     "description": "Model DW807A square bottom without handle — fixed 18×12×29 cm",
-    "capacity_per_shift": 158400,
-    "efficiency": 0.95,
+    "capacity_per_shift": 119000,
+    "efficiency": 1,
     "max_print_colors": 4,
     "handle_type": "SQR BOTTOM",
     "double_layer_capable": false,
@@ -168,14 +186,15 @@ export const MACHINES = [
     "roll_width_mm": 620,
     "gsm": 50,
     "cut_repeat_cm": 38,
-    "speed_per_min": 330,
     "bags_per_carton": 1000,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 2,
+    "shifts_sun": 2,
     "status": "active",
-    "notes": "Installed May 2026. Fixed-size machine — bag size cannot be changed. Nominal 330 bags/min still under observation. Packs 1000 pcs/box (500 if new wrapping is bought)."
+    "notes": "Installed May 2026. Fixed-size machine — bag size cannot be changed. Rated 225 bags/min; actually about 119,000 bags a 12-hour shift (2026). Packs 1000 pcs/box (500 if new wrapping is bought).",
+    "rated_per_shift": 162000,
+    "shift_hours": 12
   },
   {
     "id": "MC-SH-C",
@@ -183,8 +202,8 @@ export const MACHINES = [
     "internal_name": "MC SH-C",
     "category": "SOS FIXED",
     "description": "Model DW808A square bottom without handle — fixed 21.5×12×30.5 cm",
-    "capacity_per_shift": 134400,
-    "efficiency": 0.95,
+    "capacity_per_shift": 93500,
+    "efficiency": 1,
     "max_print_colors": 4,
     "handle_type": "SQR BOTTOM",
     "double_layer_capable": false,
@@ -195,13 +214,14 @@ export const MACHINES = [
     "roll_width_mm": 690,
     "gsm": 50,
     "cut_repeat_cm": 39.5,
-    "speed_per_min": 280,
     "bags_per_carton": 1000,
-    "shifts_mon_thu": 3,
-    "shifts_fri": 3,
-    "shifts_sat": 3,
-    "shifts_sun": 3,
+    "shifts_mon_thu": 2,
+    "shifts_fri": 2,
+    "shifts_sat": 2,
+    "shifts_sun": 2,
     "status": "active",
-    "notes": "Installed May 2026. Fixed-size machine — bag size cannot be changed. Nominal 280 bags/min still under observation. Packs 1000 pcs/box (500 if new wrapping is bought)."
+    "notes": "Installed May 2026. Fixed-size machine — bag size cannot be changed. Rated 225 bags/min; actually about 94,000 bags a 12-hour shift (2026). Packs 1000 pcs/box (500 if new wrapping is bought).",
+    "rated_per_shift": 162000,
+    "shift_hours": 12
   }
 ];

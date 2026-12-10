@@ -1,6 +1,7 @@
 import {
-  bagsPerShift, shiftsPerWeek, weekSlots, weekStartOf, addWeeks, addDays, DAY_NAMES,
+  bagsPerShift, shiftHours, shiftsPerWeek, weekSlots, weekStartOf, addWeeks, addDays, DAY_NAMES,
 } from './capacity.js';
+import { changeoverFor } from './changeover.js';
 import { prioritySignature } from '../lib/priority.js';
 import { runOrderSignature } from '../lib/runOrder.js';
 import { isDown, downtimeSignature, downtimeLabel, downtimeText } from './downtime.js';
@@ -31,8 +32,8 @@ export function planSignature(orders = [], machines = [], runOrder = null, downt
  */
 export const PINNED_MACHINES = { 35627: 'MC-1' };
 
-/** Every changeover costs one shift, whatever changes. */
-export const CHANGEOVER_SHIFTS = 1;
+/** Changeover time in shifts on this machine, from the job changing matrix. */
+const changeoverShifts = (machine, prev, next) => changeoverFor(prev, next).hours / shiftHours(machine);
 
 /** How much later a job may finish on its first-choice machine before it moves to a freer one. */
 const PREFERRED_HEAD_START_WEEKS = 1;
@@ -130,14 +131,16 @@ export function validateOrders(orders, machines) {
  */
 function allocate(ranked, machines, horizonWeeks, queued = {}, capacityOf = null) {
   const perShift = {}, capShifts = {}, usedShifts = {}, blocks = {};
+  const rateOf = (m, order) => bagsPerShift(m, order.sap_code);
   for (const m of machines) {
     perShift[m.id] = bagsPerShift(m);
     capShifts[m.id] = capacityOf ? capacityOf(m, horizonWeeks) : shiftsPerWeek(m) * horizonWeeks;
     usedShifts[m.id] = 0;
     blocks[m.id] = [];
     for (const q of queued[m.id] || []) {
-      const changeover = blocks[m.id].length ? CHANGEOVER_SHIFTS : 0;
-      usedShifts[m.id] += Math.ceil(q.bags / perShift[m.id]) + changeover;
+      const last = blocks[m.id][blocks[m.id].length - 1];
+      const changeover = last ? changeoverShifts(m, last.order, q.order) : 0;
+      usedShifts[m.id] += q.bags / rateOf(m, q.order) + changeover;
       blocks[m.id].push({ ...q, queued: true });
     }
   }
@@ -163,15 +166,16 @@ function allocate(ranked, machines, horizonWeeks, queued = {}, capacityOf = null
       let best = null;
       for (const machine of eligible) {
         if (tried.has(machine.id)) continue;
-        const rate = perShift[machine.id];
+        const rate = rateOf(machine, order);
         if (!rate) continue;
         const last = blocks[machine.id][blocks[machine.id].length - 1];
-        const changeover = last && last.order.sap_code !== order.sap_code ? CHANGEOVER_SHIFTS : 0;
+        const changeover = last ? changeoverShifts(machine, last.order, order) : 0;
         const freeShifts = capShifts[machine.id] - usedShifts[machine.id] - changeover;
-        if (freeShifts <= 0) continue;
-        const take = Math.min(remaining, freeShifts * rate);
+        if (freeShifts <= 0.01) continue;
+        const take = Math.min(remaining, Math.floor(freeShifts * rate));
+        if (take <= 0) continue;
         const perWeek = capShifts[machine.id] / horizonWeeks || 1;
-        const finish = (usedShifts[machine.id] + changeover + Math.ceil(take / rate)) / perWeek
+        const finish = (usedShifts[machine.id] + changeover + take / rate) / perWeek
           - (machine.id === preferred ? PREFERRED_HEAD_START_WEEKS : 0);
         const score = pinned && machine.id === preferred ? -Infinity : finish;
         if (!best || score < best.score) best = { machine, rate, changeover, take, score };
@@ -180,7 +184,7 @@ function allocate(ranked, machines, horizonWeeks, queued = {}, capacityOf = null
 
       const { machine, rate, changeover, take } = best;
       tried.add(machine.id);
-      usedShifts[machine.id] += Math.ceil(take / rate) + changeover;
+      usedShifts[machine.id] += take / rate + changeover;
       blocks[machine.id].push({ order, bags: take });
       remaining -= take;
 
@@ -201,10 +205,9 @@ function allocate(ranked, machines, horizonWeeks, queued = {}, capacityOf = null
 /**
  * Order a machine's work. Jobs from the weekly run order go first, exactly as
  * listed; more of the last listed product follows it so it carries straight on.
- * The rest is ordered to keep changeovers cheap. Roll width first, so all
- * 990mm work runs before switching to 1030mm; then print colours; then urgency.
- * Every changeover costs the same shift, but grouping by width still means
- * fewer of them overall and a plan the shop floor recognises.
+ * The rest is ordered to keep changeovers cheap: roll width first (a size
+ * change is the longest, 8 hours), then bag width, gusset and cutting length,
+ * so most changes in a row are short reprints; then print colours; then urgency.
  */
 function sequence(blocks, runningSap = null) {
   const fixed = blocks.filter((b) => b.queued);
@@ -212,6 +215,9 @@ function sequence(blocks, runningSap = null) {
   const rest = blocks.filter((b) => !b.queued).sort((a, b) =>
     ((b.order.sap_code === last) - (a.order.sap_code === last)) ||
     ((a.order.roll_width_mm ?? 0) - (b.order.roll_width_mm ?? 0)) ||
+    ((a.order.bag_width_cm ?? 0) - (b.order.bag_width_cm ?? 0)) ||
+    ((a.order.bag_gusset_cm ?? 0) - (b.order.bag_gusset_cm ?? 0)) ||
+    ((a.order.cutting_length_cm ?? 0) - (b.order.cutting_length_cm ?? 0)) ||
     ((a.order.print_colors ?? 1) - (b.order.print_colors ?? 1)) ||
     (a.order.priority - b.order.priority) ||
     (a.order.cover_weeks - b.order.cover_weeks));
@@ -264,6 +270,8 @@ function resolveRunOrder(runOrder, planable, active, skus) {
           sap_code: sap, description: sku?.description || `SAP ${sap}`,
           bags_per_carton: sku?.bags_per_carton || 250, roll_width_mm: sku?.roll_width_mm,
           print_colors: sku?.print_colors, compatible_machines: sku?.compatible_machines || [],
+          handle_type: sku?.handle_type, bag_width_cm: sku?.bag_width_cm, bag_gusset_cm: sku?.bag_gusset_cm,
+          cutting_length_cm: sku?.cutting_length_cm,
           priority: 1, cover_weeks: 0, net_bags_required: 0, off_sheet: true,
         };
         extra.set(sap, order);
@@ -288,7 +296,7 @@ function resolveRunOrder(runOrder, planable, active, skus) {
   for (const en of entries) if (en.bags == null) (open.get(en.order.sap_code) || open.set(en.order.sap_code, []).get(en.order.sap_code)).push(en);
   for (const [sap, list] of open) {
     const left = remaining.get(sap) || 0;
-    const rates = list.map((en) => bagsPerShift(byId.get(en.machineId)));
+    const rates = list.map((en) => bagsPerShift(byId.get(en.machineId), sap));
     const total = rates.reduce((a, b) => a + b, 0) || 1;
     let given = 0;
     list.forEach((en, i) => {
@@ -364,6 +372,7 @@ export function generatePlan(orders, machines, options = {}) {
   }
 
   // Lay the sequence onto slots.
+  const productBy = new Map([...(options.skus || []), ...planable, ...extraOrders].map((p) => [String(p.sap_code), p]));
   const slots = [];
   const scheduledBags = {};
   let changeovers = 0, widthChanges = 0, colourChanges = 0;
@@ -373,10 +382,10 @@ export function generatePlan(orders, machines, options = {}) {
     const seq = sequence(result.blocks[machine.id] || [], running?.sap_code);
     if (!seq.length) continue;
 
-    const rate = bagsPerShift(machine);
     const perWeek = weekSlots(machine);
+    const hoursPer = shiftHours(machine);
     let cursor = 0;                        // running slot index across all weeks
-    let previous = running;
+    let previous = running ? (productBy.get(String(running.sap_code)) || running) : null;
 
     const nextSlot = () => {
       for (;;) {
@@ -388,50 +397,68 @@ export function generatePlan(orders, machines, options = {}) {
       }
     };
 
+    // Machine time is spent in hours, so a short changeover and the start of
+    // the next job share a shift. Each piece of a shift is its own slot.
+    let cur = null, free = 0, part = 0;
+    const spend = (hours, emit) => {
+      while (hours > 1e-6) {
+        if (!cur || free <= 1e-6) { cur = nextSlot(); free = hoursPer; part = 0; if (!cur) return false; }
+        const h = Math.min(hours, free);
+        emit(cur, h, part++);
+        free -= h; hours -= h;
+      }
+      return true;
+    };
+    const piece = (prefix, s, p, h) => ({
+      id: `${prefix}_${machine.id}_${s.date}_${s.shift}${p ? `_${p}` : ''}`,
+      machine_id: machine.id, ...(p ? { part: p } : {}),
+      ...(h < hoursPer - 1e-6 ? { hours: Math.round(h * 100) / 100 } : {}), ...s,
+    });
+
     layout: for (const block of seq) {
       const o = block.order;
 
-      if (previous && previous.sap_code !== o.sap_code) {
-        const widthChange = (previous.roll_width_mm ?? 0) !== (o.roll_width_mm ?? 0);
-        const colourChange = (previous.print_colors ?? 1) !== (o.print_colors ?? 1);
-        for (let i = 0; i < CHANGEOVER_SHIFTS; i++) {
-          const s = nextSlot();
-          if (!s) break layout;
+      const co = changeoverFor(previous, o);
+      if (co.hours > 0) {
+        let first = true;
+        const ok = spend(co.hours, (s, h, p) => {
           slots.push({
-            id: `CHG_${machine.id}_${s.date}_${s.shift}`,
-            type: 'changeover', machine_id: machine.id,
-            sap_code: null, description: widthChange
-              ? `Changeover ${previous.roll_width_mm ?? '?'}mm → ${o.roll_width_mm ?? '?'}mm`
-              : `Changeover → ${o.sap_code}`,
-            bags: 0, cartons: 0,
-            width_change: widthChange, colour_change: colourChange,
-            ...s,
+            ...piece('CHG', s, p, h), type: 'changeover', sap_code: null,
+            description: `${co.label} → ${o.sap_code} (${co.hours}h)`, bags: 0, cartons: 0,
+            changeover_kind: co.kind, changeover_hours: co.hours, changeover_start: first,
+            width_change: !!co.widthChange, colour_change: !co.widthChange,
           });
-        }
+          first = false;
+        });
         changeovers++;
-        if (widthChange) widthChanges++; else if (colourChange) colourChanges++;
+        if (co.widthChange) widthChanges++; else colourChanges++;
+        if (!ok) break layout;
       }
 
-      let left = block.bags;
-      while (left > 0) {
-        const s = nextSlot();
-        if (!s) break layout;
-        const bags = Math.min(rate, left);
-        slots.push({
-          id: `SCH_${machine.id}_${s.date}_${s.shift}`,
-          type: 'production', machine_id: machine.id,
+      const perHour = bagsPerShift(machine, o.sap_code) / hoursPer;
+      const target = block.bags;
+      let made = 0, lastSlot = null;
+      const ok = spend(target / perHour, (s, h, p) => {
+        const bags = Math.min(target - made, Math.round(h * perHour));
+        lastSlot = {
+          ...piece('SCH', s, p, h), type: 'production',
           sap_code: o.sap_code, description: o.description,
           priority: o.priority, roll_width_mm: o.roll_width_mm, print_colors: o.print_colors,
-          bags: Math.round(bags),
-          cartons: Math.floor(bags / (o.bags_per_carton || 250)),
+          bags, cartons: Math.floor(bags / (o.bags_per_carton || 250)),
           ...(block.queued ? { run_order: true } : {}),
           ...(o.off_sheet ? { manual_sap: true } : {}),
-          ...s,
-        });
-        scheduledBags[o.sap_code] = (scheduledBags[o.sap_code] || 0) + bags;
-        left -= bags;
+        };
+        slots.push(lastSlot);
+        made += bags;
+      });
+      if (ok && lastSlot && made < target) {
+        lastSlot.bags += target - made;
+        lastSlot.cartons = Math.floor(lastSlot.bags / (o.bags_per_carton || 250));
+        made = target;
       }
+      scheduledBags[o.sap_code] = (scheduledBags[o.sap_code] || 0) + made;
       previous = o;
+      if (!ok) break layout;
     }
   }
 
@@ -519,7 +546,8 @@ export function replanFrom(oldPlan, orders, machines, fromDate, fromShift, optio
   for (const s of kept) {
     if (s.type === 'production') made[s.sap_code] = (made[s.sap_code] || 0) + s.bags;
     const prev = lastOn[s.machine_id];
-    if (!prev || s.date > prev.date || (s.date === prev.date && s.shift > prev.shift)) lastOn[s.machine_id] = s;
+    if (!prev || s.date > prev.date || (s.date === prev.date && (s.shift > prev.shift
+      || (s.shift === prev.shift && (s.part || 0) > (prev.part || 0))))) lastOn[s.machine_id] = s;
   }
   const initialProducts = {};
   for (const [id, s] of Object.entries(lastOn)) {
@@ -557,8 +585,9 @@ export function recomputePlan(plan, machines, orders = []) {
   const slots = plan.slots || [];
   const weeks = slots.reduce((max, s) => Math.max(max, s.week + 1), 0);
 
-  const changeoverSlots = slots.filter((s) => s.type === 'changeover');
-  const changeovers = Math.round(changeoverSlots.length / CHANGEOVER_SHIFTS);
+  // One changeover can span several slots; count it once, at its first slot.
+  const changeoverSlots = slots.filter((s) => s.type === 'changeover' && s.changeover_start !== false);
+  const changeovers = changeoverSlots.length;
   const widthChanges = changeoverSlots.filter((s) => s.width_change).length;
   const colourChanges = changeoverSlots.filter((s) => s.colour_change && !s.width_change).length;
 
@@ -610,12 +639,18 @@ function emptyMetrics() {
     changeovers: 0, widthChanges: 0, colourChanges: 0, utilisation: [] };
 }
 
+/** Shifts a set of slots takes up, counting a part-shift slot by its hours. */
+const shiftsUsed = (list, machine) => list.reduce((a, s) => a + (s.hours != null ? s.hours / shiftHours(machine) : 1), 0);
+
 function buildMetrics(slots, machines, weeks, changeovers, widthChanges, colourChanges) {
   const production = slots.filter((s) => s.type === 'production');
+  const byId = new Map(machines.map((m) => [m.id, m]));
+  const total = (type) => Math.round(slots.filter((s) => s.type === type)
+    .reduce((a, s) => a + (s.hours != null ? s.hours / shiftHours(byId.get(s.machine_id)) : 1), 0));
   const utilisation = machines.map((m) => {
     const mine = slots.filter((s) => s.machine_id === m.id);
-    const prod = mine.filter((s) => s.type === 'production').length;
-    const chg = mine.filter((s) => s.type === 'changeover').length;
+    const prod = Math.round(shiftsUsed(mine.filter((s) => s.type === 'production'), m) * 10) / 10;
+    const chg = Math.round(shiftsUsed(mine.filter((s) => s.type === 'changeover'), m) * 10) / 10;
     const available = shiftsPerWeek(m) * Math.max(weeks, 1);
     return {
       machine_id: m.id, category: m.category,
@@ -628,8 +663,8 @@ function buildMetrics(slots, machines, weeks, changeovers, widthChanges, colourC
   return {
     totalBags: production.reduce((a, s) => a + s.bags, 0),
     totalCartons: production.reduce((a, s) => a + s.cartons, 0),
-    productionShifts: production.length,
-    changeoverShifts: slots.filter((s) => s.type === 'changeover').length,
+    productionShifts: total('production'),
+    changeoverShifts: total('changeover'),
     breakdownShifts: slots.filter((s) => s.type === 'breakdown').length,
     changeovers, widthChanges, colourChanges,
     utilisation,

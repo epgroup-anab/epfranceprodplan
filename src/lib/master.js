@@ -9,7 +9,9 @@ import { MACHINES } from '../data/machines.js';
 import { load, save } from './storage.js';
 
 const SKU_KEY = 'pps_sku_overrides';
-const MACHINE_KEY = 'pps_machine_overrides';
+// v2: machines moved to two 12-hour shifts from the roster, so shift edits made
+// under the old three-shift setup no longer apply.
+const MACHINE_KEY = 'pps_machine_overrides_v2';
 
 export const MACHINE_EDITABLE = ['shifts_mon_thu', 'shifts_fri', 'shifts_sat', 'shifts_sun'];
 
@@ -82,7 +84,11 @@ export function applyMasterToOrders(orders, skus = mergeSkus()) {
       primary_machine_only: !!m.primary_machine_only,
       handle_type: m.handle_type ?? o.handle_type,
       print_colors: m.print_colors ?? o.print_colors,
-      roll_width_mm: o.roll_width_mm || m.roll_width_mm || null,
+      roll_width_mm: m.roll_width_mm || o.roll_width_mm || null,
+      bag_width_cm: m.bag_width_cm ?? null,
+      bag_gusset_cm: m.bag_gusset_cm ?? null,
+      bag_height_cm: m.bag_height_cm ?? null,
+      cutting_length_cm: m.cutting_length_cm ?? null,
       assumed_from: m.edited ? null : (m.assumed_from || null),
       in_master: true,
     };

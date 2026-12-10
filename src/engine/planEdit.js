@@ -188,7 +188,7 @@ export function applyRangeEdit(plan, machines, orders, edit) {
 }
 
 function relocate(slot, where) {
-  return { ...slot, ...where, id: slotId(slot.type, slot.machine_id, where) };
+  return { ...slot, ...where, id: slotId(slot.type, slot.machine_id, where) + (slot.part ? `_${slot.part}` : '') };
 }
 
 /** Everything the dialog needs to describe a run in context. */

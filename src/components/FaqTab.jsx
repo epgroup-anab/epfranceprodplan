@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, HelpCircle } from 'lucide-react';
 import { Card, Notice, PriorityBadge, fmt } from './ui.jsx';
 import { PRIORITY_LEVELS } from '../lib/priority.js';
-import { CHANGEOVER_SHIFTS, PINNED_MACHINES } from '../engine/scheduler.js';
+import { PINNED_MACHINES } from '../engine/scheduler.js';
 import { bagsPerShift, shiftsPerWeek, weeklyCapacity } from '../engine/capacity.js';
 
 /**
@@ -123,10 +123,11 @@ export default function FaqTab({ machines, orders }) {
 
             <Step n="7" title="Lay it onto real shifts">
               Each machine's sequence is poured into its actual working shifts, in order — Monday shift 1,
-              Monday shift 2, and so on, rolling into the following week when a week is full. A shift
-              holds <Code>capacity per shift × efficiency</Code> bags; the last shift of a run is a part
-              shift if the remainder is small. Whenever the SKU changes, {CHANGEOVER_SHIFTS} full shift is
-              inserted first and produces nothing.
+              Monday shift 2, and so on, rolling into the following week when a week is full. Time is
+              counted in hours, so a job can end part-way through a 12-hour shift and the changeover and
+              the next job start in the same shift. A shift makes the machine&apos;s actual output, or the
+              product&apos;s own rate where it runs noticeably faster or slower on that machine. Whenever
+              the SKU changes, the changeover time from the job changing matrix comes first.
             </Step>
 
             <Step n="8" title="Add up what it means">
@@ -257,15 +258,19 @@ export default function FaqTab({ machines, orders }) {
 
           <Section id="capacity" open={open} toggle={toggle} title="Capacity, shifts and changeovers">
             <P>
-              A machine makes <Code>capacity per shift × efficiency</Code> bags in a shift, rounded down.
-              Every machine is set to <B>three shifts a day, seven days a week</B> — twenty-one shifts.
-              MC-SH-B and MC-SH-C run continuously. The Garant machines run at the weekend only when
-              operators are available, so set Saturday or Sunday to fewer shifts (or zero) for a machine
-              on the Machines tab when a weekend is not staffed. The next plan uses whatever is set there.
-              MC-SH-B and MC-SH-C are SOS (square-bottom, no handle) lines installed May 2026; they are much
-              faster than the handle machines. Their shift capacity is taken from the current observed
-              speed — 330 bags/min on SH-B, 280 on SH-C — times an 8-hour shift. Those speeds are still
-              under observation, so the numbers will move.
+              Every machine runs <B>two 12-hour shifts a day</B>, on the days the supervisors&apos; roster
+              (Dec 2026 – Feb 2027) staffs it: MC-1 and MC-2 Monday to Saturday, NL-1 and NL-2 Monday to
+              Friday, the others every day. Change a machine&apos;s days on the Machines tab; the next plan
+              uses whatever is set there. Holidays and planned maintenance are entered as a pause on the
+              Planning grid.
+            </P>
+            <P>
+              Bags per shift is the <B>actual</B> output: the median bags made on a weekday spent on one
+              product, January to November 2026 (MC SAP DAILY OUTPUTS), halved for the two shifts. It
+              matches the Capacity vs Actual file within about 5% on the Garant and Newlong machines. SH-B
+              and SH-C make about 119,000 and 94,000 a shift, well below their rated 225 bags a minute.
+              Products that run more than 12% faster or slower on a machine — for example 37246 on SH-B,
+              35227 on MC-6 or LAD 33441 on MC-2 — use their own measured rate there.
             </P>
             <div className="rounded-lg border border-slate-200 overflow-hidden">
               <table className="w-full text-sm">
@@ -298,11 +303,11 @@ export default function FaqTab({ machines, orders }) {
               </table>
             </div>
             <P>
-              A changeover costs one full shift, whatever changes — roll width, print, or just the next
-              SKU. That is deliberately blunt: it is close enough for weekly planning, and it means the
-              cost of fragmenting work is always visible. It is also why the changeover count on the
-              summary is worth watching. Above roughly 40 for a plan, the sequence is being chopped up
-              more than it should be.
+              Changeover time comes from the job changing matrix, based on what differs between the two
+              products on the specification sheet: a reprint only is 1.5 hours for one colour up to 4 hours
+              for four; a cutting length change 2 to 4 hours; a gusset change 4 hours; a size or roll width
+              change 8 hours. Work on a machine is ordered by roll width, bag width, gusset and cutting
+              length, so most changes in a row are short reprints.
             </P>
           </Section>
 
@@ -343,11 +348,12 @@ export default function FaqTab({ machines, orders }) {
                 warning against week 1 before committing.</>,
               <><B>No delivery dates.</B> Priority and weeks of cover stand in for a due date. An order
                 needed on a specific day should be raised as a priority change.</>,
-              <><B>No labour or tooling constraints.</B> Every shift is assumed to be crewed.</>,
-              <><B>Changeovers are flat.</B> A roll change and a plate change both cost one shift, even
-                though in reality they do not.</>,
-              <><B>Efficiency is a single average.</B> It does not vary by product, and it does not model
-                breakdowns or ramp-up on a new SKU.</>,
+              <><B>Staffing follows the roster pattern.</B> Holidays, the Christmas shutdown and planned
+                maintenance are not in the roster, so enter them as a pause on the grid.</>,
+              <><B>Changeovers use the matrix&apos;s typical times.</B> A change close to tolerance (16 hours)
+                or the hardest jobs (up to 22 hours) are not detected.</>,
+              <><B>Output is a typical day.</B> Breakdowns and ramp-up on a new SKU are not modelled, and
+                products with too little history use the machine&apos;s usual rate.</>,
               <><B>The first fit is kept.</B> This is a greedy allocation, not an optimiser. It produces a
                 good, explainable plan quickly; it does not prove that no better plan exists.</>,
             ]} />

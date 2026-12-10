@@ -83,7 +83,7 @@ export default function ImportTab({ orders, onOrders, onClear }) {
               className="font-medium text-blue-600 hover:underline disabled:text-slate-400">
               Load the example forecast sheet
             </button>
-            <span className="text-slate-400">— the November & December sheet, 43 SAP codes.</span>
+            <span className="text-slate-400">— the December to February sheet, 52 SAP codes.</span>
             <a href={EXAMPLE_URL} download className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800">
               <Download className="w-3.5 h-3.5" />download it
             </a>
@@ -109,7 +109,7 @@ export default function ImportTab({ orders, onOrders, onClear }) {
         <div className="p-5 grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm text-slate-600">
           <p><strong className="text-slate-800">Priority is a number, 1 to 5.</strong> 1 is Critical, 3 is Standard, 5 is Filler. Within the same number, whichever SKU has the fewest weeks of cover runs first.</p>
           <p><strong className="text-slate-800">Carrefour France (35627) always runs on MC-1.</strong> If demand is larger than MC-1 can make, the excess spills onto its other machines and the plan says so.</p>
-          <p><strong className="text-slate-800">Every changeover costs one shift.</strong> Work is grouped by roll width first, then print colours, so there are as few changeovers as possible.</p>
+          <p><strong className="text-slate-800">Changeovers take 1.5 to 8 hours</strong>, from the job changing matrix: a reprint is short, a size or width change is long. Work is grouped by roll width and bag size, so most changes are short.</p>
           <p><strong className="text-slate-800">Plan covers the whole order book.</strong> It runs as many weeks as it takes to schedule every bag on the sheet.</p>
         </div>
       </Card>

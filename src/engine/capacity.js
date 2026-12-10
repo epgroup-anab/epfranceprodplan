@@ -1,3 +1,5 @@
+import { PRODUCT_RATES } from '../data/productRates.js';
+
 /** Monday = 0 … Sunday = 6. Weeks always start on Monday. */
 export const WORK_DAYS = 7;
 export const FRIDAY = 4;
@@ -15,14 +17,22 @@ export function shiftsPerDay(machine, dayIndex) {
   return Number(machine.shifts_mon_thu ?? 3);
 }
 
-/** Effective bags produced in one shift, after the efficiency factor. */
-export function bagsPerShift(machine) {
+/**
+ * Effective bags produced in one shift, after the efficiency factor. With an
+ * SAP code, a product that runs noticeably faster or slower on this machine
+ * uses its own measured rate.
+ */
+export function bagsPerShift(machine, sapCode = null) {
   if (!machine) return 0;
+  const own = sapCode != null ? PRODUCT_RATES[machine.id]?.[String(sapCode)]?.bags_per_shift : null;
+  if (own) return own;
   const base = Number(machine.capacity_per_shift) || 0;
   const eff = Number(machine.efficiency);
   const factor = Number.isFinite(eff) && eff > 0 && eff <= 1 ? eff : 0.95;
   return Math.floor(base * factor);
 }
+
+export const shiftHours = (machine) => Number(machine?.shift_hours) || 8;
 
 export function shiftsPerWeek(machine) {
   let total = 0;
