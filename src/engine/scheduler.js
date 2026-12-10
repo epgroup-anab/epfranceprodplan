@@ -4,7 +4,7 @@ import {
 import { changeoverFor } from './changeover.js';
 import { prioritySignature } from '../lib/priority.js';
 import { runOrderSignature } from '../lib/runOrder.js';
-import { isDown, downtimeSignature, downtimeLabel, downtimeText } from './downtime.js';
+import { isDown, downtimeSignature, downtimeLabel, downtimeText, holidayDowntime } from './downtime.js';
 
 /**
  * Fingerprint of everything the plan was built from that the planner can
@@ -327,9 +327,9 @@ export function generatePlan(orders, machines, options = {}) {
   const planable = orders.filter((o) => o.net_bags_required > 0);
   const active = machines.filter((m) => m.status === 'active');
 
-  const downtime = options.downtime || [];
+  const downtime = [...(options.downtime || []), ...holidayDowntime(machines)];
   const taken = options.taken || {};
-  const signature = planSignature(orders, machines, options.runOrder, downtime);
+  const signature = planSignature(orders, machines, options.runOrder, options.downtime || []);
 
   if (!active.length) throw new Error('No active machines — nothing can be scheduled.');
 
@@ -510,7 +510,7 @@ function downtimeSlots(machines, downtime, weeks, slotAt, taken = {}) {
         out.push({
           id: `BRK_${m.id}_${s.date}_${s.shift}`, type: 'breakdown', machine_id: m.id,
           sap_code: null, description: downtimeText(d), label: downtimeLabel(d),
-          downtime_id: d.id, open_ended: !d.toDate, bags: 0, cartons: 0, ...s,
+          downtime_id: d.id, open_ended: !d.toDate, ...(d.holiday ? { holiday: true } : {}), bags: 0, cartons: 0, ...s,
         });
       }
     }
@@ -559,7 +559,7 @@ export function replanFrom(oldPlan, orders, machines, fromDate, fromShift, optio
     ...options, weekStart: fromWeek, initialProducts, taken, notBefore: { date: fromDate, shift: fromShift },
   });
   // Downtime that starts before the cut-off still blocks the kept part of the grid.
-  const keptDown = downtimeSlots(machines.filter((m) => m.status === 'active'), options.downtime || [], Math.max(offset + 1, 0),
+  const keptDown = downtimeSlots(machines.filter((m) => m.status === 'active'), [...(options.downtime || []), ...holidayDowntime(machines)], Math.max(offset + 1, 0),
     (w, p) => {
       const weekStart = addWeeks(oldPlan.startWeek, w);
       return { week: w, weekStart, dayIndex: p.dayIndex, shift: p.shift, day: DAY_NAMES[p.dayIndex], date: addDays(weekStart, p.dayIndex) };
@@ -665,7 +665,7 @@ function buildMetrics(slots, machines, weeks, changeovers, widthChanges, colourC
     totalCartons: production.reduce((a, s) => a + s.cartons, 0),
     productionShifts: total('production'),
     changeoverShifts: total('changeover'),
-    breakdownShifts: slots.filter((s) => s.type === 'breakdown').length,
+    breakdownShifts: slots.filter((s) => s.type === 'breakdown' && !s.holiday).length,
     changeovers, widthChanges, colourChanges,
     utilisation,
   };

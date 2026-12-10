@@ -7,6 +7,8 @@
  * { id, machine_id, fromDate, fromShift, toDate: iso | null, toShift, reason, note, createdAt }
  */
 
+import { PUBLIC_HOLIDAYS } from '../data/holidays.js';
+
 export const DOWNTIME_REASONS = [
   'Breakdown', 'Planned maintenance', 'No paper or material', 'No operators', 'Quality problem', 'Other',
 ];
@@ -23,7 +25,14 @@ export function isDown(downtime, machineId, date, shift) {
   return null;
 }
 
-export const downtimeLabel = (d) => (d.reason === 'Breakdown' || !d.reason ? 'Breakdown' : 'Paused');
+export const downtimeLabel = (d) => (d.holiday ? 'Holiday' : d.reason === 'Breakdown' || !d.reason ? 'Breakdown' : 'Paused');
+
+export function holidayDowntime(machines) {
+  return machines.flatMap((m) => PUBLIC_HOLIDAYS.map((h) => ({
+    id: `HOL_${m.id}_${h.date}`, machine_id: m.id, fromDate: h.date, fromShift: 1,
+    toDate: h.date, toShift: 3, reason: h.name, note: 'factory closed', holiday: true,
+  })));
+}
 
 export const downtimeText = (d) => [d.reason || 'Breakdown', d.note].filter(Boolean).join(' — ');
 

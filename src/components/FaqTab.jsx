@@ -261,8 +261,9 @@ export default function FaqTab({ machines, orders }) {
               Every machine runs <B>two 12-hour shifts a day</B>, on the days the supervisors&apos; roster
               (Dec 2026 – Feb 2027) staffs it: MC-1 and MC-2 Monday to Saturday, NL-1 and NL-2 Monday to
               Friday, the others every day. Change a machine&apos;s days on the Machines tab; the next plan
-              uses whatever is set there. Holidays and planned maintenance are entered as a pause on the
-              Planning grid.
+              uses whatever is set there. The factory is closed on 25 December and 1 January, so no
+              machine is planned on those days. Planned maintenance and any other closure are entered
+              as a pause on the Planning grid.
             </P>
             <P>
               Bags per shift is the <B>actual</B> output: the median bags made on a weekday spent on one
@@ -348,8 +349,9 @@ export default function FaqTab({ machines, orders }) {
                 warning against week 1 before committing.</>,
               <><B>No delivery dates.</B> Priority and weeks of cover stand in for a due date. An order
                 needed on a specific day should be raised as a priority change.</>,
-              <><B>Staffing follows the roster pattern.</B> Holidays, the Christmas shutdown and planned
-                maintenance are not in the roster, so enter them as a pause on the grid.</>,
+              <><B>Staffing follows the roster pattern.</B> Only 25 December and 1 January are closed.
+                Other holidays and planned maintenance are not in the roster, so enter them as a pause on
+                the grid.</>,
               <><B>Changeovers use the matrix&apos;s typical times.</B> A change close to tolerance (16 hours)
                 or the hardest jobs (up to 22 hours) are not detected.</>,
               <><B>Output is a typical day.</B> Breakdowns and ramp-up on a new SKU are not modelled, and

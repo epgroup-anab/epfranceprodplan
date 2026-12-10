@@ -263,7 +263,7 @@ function summariseDay(slots) {
       continue;
     }
     items.push({
-      key, type: s.type, sap_code: s.sap_code, description: s.description, label: s.label, coHours: s.changeover_start === false ? null : s.changeover_hours,
+      key, type: s.type, sap_code: s.sap_code, description: s.description, label: s.label, holiday: !!s.holiday, coHours: s.changeover_start === false ? null : s.changeover_hours,
       bags: s.bags, shifts: 1, edited: !!s.edited, manual: !!s.manual_sap, runOrder: !!s.run_order,
       width: !!s.width_change, firstShift: s.shift, lastShift: s.shift,
     });
@@ -325,10 +325,10 @@ function DayGrid({ machines, byMachine, weekStart, colours, customerOf, onDayCli
                       {items.map((it, i) => (it.type === 'breakdown'
                         ? (
                           <div key={`brk-${i}`}
-                               className="flex items-center justify-center gap-1 rounded border border-red-300 bg-red-50 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-red-700"
-                               title={`${it.description}\n${shiftLabel(it)}, ${it.shifts} shift${it.shifts > 1 ? 's' : ''} lost`}>
+                               className={`flex items-center justify-center gap-1 rounded border px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${it.holiday ? 'border-slate-300 bg-slate-100 text-slate-500' : 'border-red-300 bg-red-50 text-red-700'}`}
+                               title={it.holiday ? `${it.description}` : `${it.description}\n${shiftLabel(it)}, ${it.shifts} shift${it.shifts > 1 ? 's' : ''} lost`}>
                             {split && <span className="font-mono font-normal text-red-400 normal-case">{shiftLabel(it)}</span>}
-                            <AlertTriangle className="w-2.5 h-2.5" />{it.label || 'Breakdown'}
+                            {!it.holiday && <AlertTriangle className="w-2.5 h-2.5" />}{it.label || 'Breakdown'}
                           </div>
                         )
                         : it.type === 'changeover'
