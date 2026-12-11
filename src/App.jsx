@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Upload, ClipboardList, Package, Settings, BarChart3, HardDrive, HelpCircle, ListOrdered } from 'lucide-react';
+import { Upload, ClipboardList, ClipboardCheck, Package, Settings, BarChart3, HardDrive, HelpCircle, ListOrdered } from 'lucide-react';
 import ImportTab from './components/ImportTab.jsx';
 import OrdersTab from './components/OrdersTab.jsx';
 import WeeklyPrioritiesTab from './components/WeeklyPrioritiesTab.jsx';
@@ -9,6 +9,8 @@ import StockTab from './components/StockTab.jsx';
 import MachinesTab from './components/MachinesTab.jsx';
 import PlanningTab from './components/PlanningTab.jsx';
 import FaqTab from './components/FaqTab.jsx';
+import ReviewTab from './components/ReviewTab.jsx';
+import { autoFreeze, REVIEW_KEY, ACTUALS_KEY } from './lib/weeklyReview.js';
 import { load, save, clear, clearAll, isEphemeral } from './lib/storage.js';
 import {
   loadSkuOverrides, saveSkuOverrides, loadMachineOverrides, saveMachineOverrides,
@@ -25,6 +27,7 @@ const TABS = [
   { id: 'stock',    label: 'Live Stock Data', icon: Package },
   { id: 'machines', label: 'Machines', icon: Settings },
   { id: 'planning', label: 'Planning', icon: BarChart3 },
+  { id: 'review',   label: 'Weekly Review', icon: ClipboardCheck },
   { id: 'faq',      label: 'FAQ',      icon: HelpCircle },
 ];
 
@@ -93,7 +96,16 @@ export default function App() {
     setTab('stock');
   };
 
-  const handlePlan = (result) => { setPlan(result); save('plan', result); };
+  const [frozen, setFrozen] = useState(() => load(REVIEW_KEY, {}) || {});
+  const [actuals, setActuals] = useState(() => load(ACTUALS_KEY, null));
+  const handleFrozen = (next) => { setFrozen(next); save(REVIEW_KEY, next); };
+  const handleActuals = (next) => { setActuals(next); save(ACTUALS_KEY, next); };
+
+  const handlePlan = (result) => {
+    setPlan(result); save('plan', result);
+    const next = autoFreeze(frozen, result, plannedOrders, sources.orders);
+    if (next !== frozen) handleFrozen(next);
+  };
   const handleClearPlan = () => { setPlan(null); clear('plan'); };
 
   /**
@@ -202,6 +214,10 @@ export default function App() {
         {tab === 'planning' && (
           <PlanningTab orders={plannedOrders} machines={machines} skus={skus} plan={plan} runOrder={runOrder}
             downtime={downtime} onDowntime={handleDowntime} onPlan={handlePlan} onClear={handleClearPlan} />
+        )}
+        {tab === 'review' && (
+          <ReviewTab plan={plan} orders={plannedOrders} machines={machines} frozen={frozen} onFrozen={handleFrozen}
+            actuals={actuals} onActuals={handleActuals} sheetName={sources.orders} />
         )}
         {tab === 'faq'      && <FaqTab machines={machines} orders={plannedOrders} />}
       </main>
