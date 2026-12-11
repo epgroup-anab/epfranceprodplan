@@ -96,11 +96,6 @@ export function applyMasterToOrders(orders, skus = mergeSkus()) {
 }
 
 /**
- * Fill in finished-goods stock from live QuickBase when the sheet itself has
- * no stock column (the demand projection does not). Free stock (FStk) in
- * cartons is what counts; blocked and committed cartons cannot ship.
- */
-/**
  * The tool's own monthly demand, in cartons: the average of the sheet's
  * Monthly Forecast and the last three months actually shipped (QuickBase,
  * else the sheet's PAST 3 MTH AVG). Make-to-order lines have no estimate —
@@ -115,8 +110,8 @@ export function demandEstimate(order, material) {
 }
 
 /**
- * Bring live QuickBase data onto the order lines: free stock (when the sheet
- * has none), open orders and last-three-months shipments. With
+ * Bring live QuickBase data onto the order lines: warehouse stock (when the
+ * sheet has none), open orders and last-three-months shipments. With
  * basis = 'estimate', demand comes from demandEstimate() instead of the
  * sheet's months, and never below the confirmed open orders.
  */
@@ -152,11 +147,19 @@ export function applyStockToOrders(orders, materials, basis = 'sheet') {
       open_orders_exceed_sheet: o.sheet_bags_required != null && (live.open_orders_cartons || 0) * bpc > o.sheet_bags_required,
     };
 
+    // The forecast already includes the confirmed orders, so it is netted against the stock in the
+    // warehouse (less blocked), not against free stock — that would take the same orders off twice.
     if (o.stock_unknown) {
-      const cartons = countable(m) ? Math.max(0, m.free_stock) : 0;
+      const cartons = countable(m) ? Math.max(0, m.stock - (m.blocked_stock || 0)) : 0;
       next.stock_cartons = cartons;
       next.stock_bags = cartons * bpc;
       next.stock_source = m ? 'quickbase' : null;
+    }
+    if (countable(m)) {
+      Object.assign(next, {
+        qb_stock: m.stock, qb_blocked: m.blocked_stock || 0, qb_sales_orders: m.open_sales_orders ?? null,
+        qb_deliveries: m.open_deliveries ?? null, qb_free_sap: m.free_stock_sap ?? null, qb_free: m.free_stock,
+      });
     }
     next.cover_weeks = next.weekly_bags > 0 ? Math.round((next.stock_bags / next.weekly_bags) * 10) / 10 : 99;
     next.net_bags_required = Math.max(0, next.total_bags_required - next.stock_bags);

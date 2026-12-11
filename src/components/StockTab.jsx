@@ -30,7 +30,12 @@ function LiveBar({ live, onRefresh, onUpload }) {
     <div className={`flex flex-wrap items-center gap-3 border rounded-lg px-4 py-2.5 text-sm ${tone}`}>
       {live.status === 'live' ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
       <div className="flex-1 min-w-[16rem]">
-        {live.status === 'live' && <><strong>Live from QuickBase Plant 9000</strong> · read {time}. SAP updates QuickBase around 11:00 and again between 22:00 and 23:00.</>}
+        {live.status === 'live' && (
+          <>
+            <strong>QuickBase Plant 9000</strong> · read {time}.
+            {live.loadedAt && <> SAP figures as loaded into QuickBase {new Date(live.loadedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} — anything produced or shipped since then is not in them yet.</>}
+          </>
+        )}
         {live.status === 'not-configured' && <>Live QuickBase stock is not connected here, so this shows the last stock loaded. You can upload a Plant 9000 export instead.</>}
         {live.status === 'error' && <><strong>Could not read live stock.</strong> {live.error} Showing the last stock loaded.</>}
         {live.status === 'idle' && <>Checking QuickBase for live stock…</>}

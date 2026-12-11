@@ -20,8 +20,8 @@ export async function fetchLiveStock() {
   if (body.configured === false) return { status: 'not-configured' };
   if (!res.ok || body.error) return { status: 'error', error: body.error || `Stock feed returned ${res.status}.` };
   try {
-    const { materials, counts } = parseMaterialsGrid(body.grid || []);
-    return { status: 'live', materials, counts, fetchedAt: body.fetchedAt };
+    const { materials, counts, loadedAt } = parseMaterialsGrid(body.grid || []);
+    return { status: 'live', materials, counts, fetchedAt: body.fetchedAt, loadedAt };
   } catch (e) {
     return { status: 'error', error: `QuickBase answered, but the table did not look like Materials Plant 9000: ${e.message}` };
   }

@@ -70,7 +70,7 @@ export default function App() {
       setMaterials(result.materials); save('materials', result.materials);
       setSources((s) => { const next = { ...s, materials: 'QuickBase — live' }; save('pps_sources', next); return next; });
     }
-    setLive({ status: result.status, fetchedAt: result.fetchedAt, error: result.error, loading: false });
+    setLive({ status: result.status, fetchedAt: result.fetchedAt, loadedAt: result.loadedAt, error: result.error, loading: false });
   };
 
   const [prevSheet, setPrevSheet] = useState(() => load('pps_prev_sheet', null));
@@ -198,7 +198,7 @@ export default function App() {
         )}
         {tab === 'orders'   && (
           <OrdersTab orders={plannedOrders} sourceName={sources.orders} machines={machines} skus={skus}
-            basis={basis} onBasis={handleBasis} changes={changes}
+            basis={basis} onBasis={handleBasis} changes={changes} loadedAt={live.loadedAt}
             onPriority={handlePriority} onResetPriorities={handleResetPriorities} onSkuChange={handleSkuChange} />
         )}
         {tab === 'priorities' && (

@@ -68,10 +68,13 @@ export function parseMaterialsGrid(grid) {
   const cOpnDel = at('OpnDel', 'Open Deliveries');
   const c3m   = at('3MTotQty');
   const cPal  = at('PalQt', 'Pallet Qty');
+  const cBlk  = at('BlkStk', 'Blocked Stock');
+  const cMod  = at('Date Modified');
   const opt = (c, row) => (c === -1 ? 0 : toNumber(row[c]));
 
   const materials = [];
   const seen = new Set();
+  let loadedAt = null;
 
   for (let r = 1; r < grid.length; r++) {
     const row = grid[r];
@@ -84,6 +87,11 @@ export function parseMaterialsGrid(grid) {
     const description = String(row[cDes] ?? '').trim();
     const group = String(row[cMgrp] ?? '').trim();
     const eta = String(row[cEta] ?? '').trim();
+    const modified = cMod === -1 ? '' : String(row[cMod] ?? '');
+    if (/^\d{4}-\d{2}-\d{2}T/.test(modified) && (!loadedAt || modified > loadedAt)) loadedAt = modified;
+    const salesOrders = opt(cOpnSal, row);
+    const deliveries = opt(cOpnDel, row);
+    const blocked = opt(cBlk, row);
 
     materials.push({
       sap_code: sap,
@@ -100,7 +108,12 @@ export function parseMaterialsGrid(grid) {
       eta: eta && !eta.startsWith('00/00') ? eta : null,
       plant: cPlt === -1 ? '' : String(row[cPlt] ?? '').trim(),
       // Confirmed demand not yet shipped: open sales orders plus open deliveries, in the stock unit.
-      open_orders: opt(cOpnSal, row) + opt(cOpnDel, row),
+      open_orders: salesOrders + deliveries,
+      open_sales_orders: salesOrders,
+      open_deliveries: deliveries,
+      blocked_stock: blocked,
+      // As SAP's ZACTIVE shows it: negative when confirmed orders exceed the stock. QuickBase's FStk stops at zero.
+      free_stock_sap: toNumber(row[cStk]) - blocked - salesOrders - deliveries,
       last_3_months_qty: opt(c3m, row),
       per_pallet: opt(cPal, row),
     });
@@ -109,5 +122,5 @@ export function parseMaterialsGrid(grid) {
   if (!materials.length) throw new Error('No material rows found in that file.');
 
   const counts = materials.reduce((acc, m) => { acc[m.type] = (acc[m.type] || 0) + 1; return acc; }, {});
-  return { materials, counts };
+  return { materials, counts, loadedAt };
 }

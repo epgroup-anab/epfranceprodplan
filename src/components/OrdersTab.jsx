@@ -10,7 +10,7 @@ const coverTone = (c) =>
   : c < 2 ? 'text-amber-600 font-medium'
   : 'text-slate-600';
 
-export default function OrdersTab({ orders, sourceName, machines, skus, basis, onBasis, changes, onPriority, onResetPriorities, onSkuChange }) {
+export default function OrdersTab({ orders, sourceName, machines, skus, basis, onBasis, changes, loadedAt, onPriority, onResetPriorities, onSkuChange }) {
   const editedSkus = useMemo(
     () => new Set(skus.filter((s) => s.edited).map((s) => String(s.sap_code))),
     [skus],
@@ -18,6 +18,7 @@ export default function OrdersTab({ orders, sourceName, machines, skus, basis, o
   const [query, setQuery] = useState('');
   const [priority, setPriority] = useState('all');
   const [sort, setSort] = useState({ key: 'priority', dir: 1 });
+  const [open, setOpen] = useState(null);
 
   const rows = useMemo(() => {
     let list = orders;
@@ -144,10 +145,12 @@ export default function OrdersTab({ orders, sourceName, machines, skus, basis, o
         </thead>
         <tbody>
           {rows.map((o) => (
-            <tr key={o.sap_code} className="hover:bg-slate-50">
+            <React.Fragment key={o.sap_code}>
+            <tr className={`hover:bg-slate-50 ${open === o.sap_code ? 'bg-blue-50/40' : ''}`}>
               <Td className="font-mono text-xs">{o.sap_code}</Td>
               <Td>
-                <PriorityCell order={o} onChange={(p) => onPriority(o.sap_code, p)} />
+                <PriorityCell order={o} onChange={(p) => onPriority(o.sap_code, p)}
+                  open={open === o.sap_code} onWhy={() => setOpen(open === o.sap_code ? null : o.sap_code)} />
               </Td>
               <Td className="max-w-[22rem] truncate" title={o.description}>{o.description}</Td>
               <Td className="text-xs">
@@ -172,7 +175,7 @@ export default function OrdersTab({ orders, sourceName, machines, skus, basis, o
                   </Td>
                 </>
               ) : <Td className="text-right tabular-nums">{fmt(o.monthly_requirement_cartons)}</Td>}
-              <Td className="text-right tabular-nums" title={o.stock_source === 'quickbase' ? 'Free stock in cartons, live from QuickBase Plant 9000' : o.stock_unknown ? 'Not found in QuickBase — treated as zero' : 'From the sheet'}>
+              <Td className="text-right tabular-nums" title={o.stock_source === 'quickbase' ? 'Cartons in the warehouse (QuickBase Plant 9000 Stk, less blocked). Click why? for the full calculation' : o.stock_unknown ? 'Not found in QuickBase — treated as zero' : 'From the sheet'}>
                 {fmt(o.stock_cartons)}
                 {o.stock_source === 'quickbase' && <span className="ml-1 text-[9px] font-semibold text-emerald-600 align-middle">QB</span>}
               </Td>
@@ -182,6 +185,12 @@ export default function OrdersTab({ orders, sourceName, machines, skus, basis, o
               <Td className="text-right tabular-nums">{fmt(o.total_bags_required)}</Td>
               <Td className="text-right tabular-nums font-medium">{fmt(o.net_bags_required)}</Td>
             </tr>
+            {open === o.sap_code && (
+              <tr><td colSpan={hasMonths ? 13 : 10} className="border-b border-slate-200 bg-blue-50/40 px-4 py-3">
+                <WhyPanel order={o} basis={basis} loadedAt={loadedAt} />
+              </td></tr>
+            )}
+            </React.Fragment>
           ))}
         </tbody>
       </TableWrap>
@@ -236,7 +245,7 @@ function ForecastChanges({ changes }) {
  * here is what re-orders the queue on the next plan, so it stays visible in the
  * table rather than hidden behind a dialog.
  */
-function PriorityCell({ order, onChange }) {
+function PriorityCell({ order, onChange, open, onWhy }) {
   const manual = order.priority_source === 'manual';
   const meta = priorityMeta(order.priority);
   return (
@@ -260,9 +269,70 @@ function PriorityCell({ order, onChange }) {
           edited
         </span>
       )}
-      {order.priority_source === 'auto' && (
-        <span className="text-[10px] text-slate-400 cursor-help" title={`Set automatically: ${order.priority_reason}`}>auto</span>
-      )}
+      <button onClick={onWhy} title="Show how this line was worked out"
+        className={`text-[10px] font-medium px-1 rounded ${open ? 'bg-blue-600 text-white' : 'text-blue-600 hover:bg-blue-50'}`}>
+        why?
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The whole calculation for one line, so a priority or a quantity can be
+ * checked against SAP (MD04 / ZACTIVE) figure by figure.
+ */
+function WhyPanel({ order: o, basis, loadedAt }) {
+  const bpc = o.bags_per_carton || 250;
+  const ctn = (bags) => fmt(Math.round(bags / bpc));
+  const asOf = loadedAt
+    ? new Date(loadedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : null;
+  const Line = ({ label, value, note, strong }) => (
+    <div className="flex gap-3 py-0.5">
+      <span className="w-56 shrink-0 text-slate-500">{label}</span>
+      <span className={`w-28 shrink-0 text-right tabular-nums ${strong ? 'font-semibold text-slate-900' : 'text-slate-800'}`}>{value}</span>
+      {note && <span className="text-slate-500">{note}</span>}
+    </div>
+  );
+  const priorityWhy = o.priority_source === 'auto' ? o.priority_reason
+    : o.priority_source === 'manual' ? 'changed by hand on this tab'
+    : 'taken from the sheet';
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-3 text-xs">
+      <div>
+        <div className="mb-1 font-semibold text-slate-700">1. Demand</div>
+        {(o.sheet_months || []).map((m) => <Line key={m.label} label={`Sheet, ${m.label}`} value={`${fmt(m.cartons)} ctn`} />)}
+        <Line label={basis === 'estimate' && o.demand_source !== 'sheet' ? `Planned (${o.demand_source})` : 'Total over the sheet'}
+              value={`${ctn(o.total_bags_required)} ctn`} note={`× ${bpc} = ${fmt(o.total_bags_required)} bags`} strong />
+        <div className="mt-1 text-slate-400">The forecast already includes the confirmed customer orders.</div>
+      </div>
+      <div>
+        <div className="mb-1 font-semibold text-slate-700">2. Stock — QuickBase Plant 9000{asOf ? `, loaded from SAP ${asOf}` : ''}</div>
+        {o.qb_stock == null ? (
+          <div className="text-slate-500">Not in QuickBase Plant 9000 — stock treated as zero.</div>
+        ) : (
+          <>
+            <Line label="In the warehouse (Stk)" value={`${fmt(o.qb_stock)} ctn`} />
+            {o.qb_blocked > 0 && <Line label="Blocked" value={`−${fmt(o.qb_blocked)} ctn`} />}
+            <Line label="Open sales orders" value={`${fmt(o.qb_sales_orders)} ctn`} />
+            <Line label="Open deliveries (packed)" value={`${fmt(o.qb_deliveries)} ctn`} />
+            <Line label="Free stock, as SAP ZACTIVE" value={`${fmt(o.qb_free_sap)} ctn`}
+                  note={o.qb_free_sap < 0 ? `QuickBase FStk shows ${fmt(o.qb_free)} — it stops at zero` : null} />
+            <div className="mt-1 text-slate-400">
+              Open orders are counted as due now: QuickBase has no delivery dates yet, so an order for April counts the same as one for next week.
+            </div>
+          </>
+        )}
+      </div>
+      <div>
+        <div className="mb-1 font-semibold text-slate-700">3. What to make</div>
+        <Line label="Demand" value={`${ctn(o.total_bags_required)} ctn`} />
+        <Line label="Less stock in the warehouse" value={`−${fmt(o.stock_cartons)} ctn`} />
+        <Line label="To make" value={`${ctn(o.net_bags_required)} ctn`} note={`${fmt(o.net_bags_required)} bags`} strong />
+        <Line label="Cover" value={o.cover_weeks >= 99 ? '—' : `${o.cover_weeks} weeks`} note={`stock ÷ ${ctn(o.weekly_bags)} ctn a week`} />
+        <Line label="Priority" value={`P${o.priority}`} note={priorityWhy} strong />
+      </div>
     </div>
   );
 }

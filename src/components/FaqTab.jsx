@@ -45,12 +45,15 @@ export default function FaqTab({ machines, orders }) {
               <><B>Forecast / order sheet</B> (xlsx or csv) — one row per SAP code with the sales person, the
                 description and a column per month (for example November and December) in cartons.
                 Cartons are turned into bags with each product&apos;s bags per carton. &quot;MTO&quot; and
-                &quot;N/A&quot; count as zero. The sheet has no stock or priority column: free finished-goods
-                stock is taken live from QuickBase and subtracted, and every line starts at priority 3
-                until it is changed on the Orders tab. The older weekly format (Week 1–9 in bags) still imports.</>,
-              <><B>Stock</B> (QuickBase Materials Plant 9000) — free stock of paper, handles, patches,
-                cartons, ink and glue. Read live from QuickBase when the connection is set up (SAP updates
-                it around 11:00 and 22:00–23:00), otherwise from an uploaded export. This is shown on the
+                &quot;N/A&quot; count as zero. The sheet has no stock or priority column. The forecast already
+                includes the confirmed customer orders, so the cartons in the warehouse (QuickBase Stk, less
+                blocked) are subtracted from it — not free stock, which would take those orders off a second
+                time. Priorities are set automatically from stock, open orders and job size until changed on
+                the Orders tab; &quot;why?&quot; on any line shows the whole calculation. The older weekly
+                format (Week 1–9 in bags) still imports.</>,
+              <><B>Stock</B> (QuickBase Materials Plant 9000) — finished goods, paper, handles, patches,
+                cartons, ink and glue. QuickBase holds a copy of SAP loaded at set times (the Live Stock Data
+                tab shows when), so it can be a day behind SAP; otherwise from an uploaded export. This is shown on the
                 Live Stock Data tab for reference; it does not currently block a run from being scheduled.</>,
               <><B>SKU master</B> (built into the tool) — for each SAP code: roll width, gsm, bags per carton,
                 print colours, handle type, and the list of machines that SKU can run on.</>,

@@ -159,6 +159,7 @@ export function parseOrderGrid(grid, skus = mergeSkus()) {
       sheet_monthly_cartons: months.length
         ? Math.round(months.reduce((sum, col) => sum + Math.max(0, toNumber(row[col.index])), 0) / months.length)
         : null,
+      sheet_months: months.map((col) => ({ label: col.label, cartons: Math.max(0, toNumber(row[col.index])) })),
       forecast_mto: /^MTO$/i.test(forecastCell),
       forecast_monthly_cartons: /^MTO$/i.test(forecastCell) || forecastCell === '' ? null : toNumber(forecastCell),
       sheet_past3_avg_cartons: cPast3 === -1 ? null : toNumber(row[cPast3]),
